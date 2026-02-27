@@ -1,0 +1,1939 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>정산 일지 (Sales Log)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <style>
+        /* Custom Styles & Print Styles */
+        .ime-active { ime-mode: active; }
+        
+        /* Number Input Styles */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] { -moz-appearance: textfield; }
+
+        input::-webkit-calendar-picker-indicator {
+            display: none !important;
+            -webkit-appearance: none;
+        }
+
+        /* 모바일 가로 스크롤 최적화 */
+        .table-container {
+            width: 100%;
+            overflow-x: auto;
+            -webkit-overflow-scrolling: touch;
+            border-radius: 0.5rem;
+            background: white;
+        }
+        
+        /* 컬럼이 화면 크기에 맞게 가변적으로 조절되도록 수정 */
+        .main-table {
+            width: 100%;
+            min-width: 100%;
+            table-layout: fixed; 
+            border-collapse: separate; 
+            border-spacing: 0;
+        }
+
+        /* 점선이 더 명확하게 보이도록 스타일 보정 */
+        .border-dotted-custom {
+            border-bottom-width: 1px;
+            border-bottom-style: dotted !important;
+            border-bottom-color: #9ca3af !important; /* gray-400 */
+        }
+
+        input {
+            font-size: 13px !important;
+        }
+
+        /* 컬럼 가이드 상자 스타일 */
+        #column-guide-box {
+            position: absolute;
+            display: none;
+            --guide-color: #2563eb; 
+            background-color: var(--guide-color);
+            color: white;
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.2);
+            z-index: 100;
+            font-weight: bold;
+            font-size: 12px;
+            pointer-events: none;
+            white-space: nowrap;
+            transition: background-color 0.2s ease;
+        }
+        #column-guide-box::after {
+            content: "";
+            position: absolute;
+            top: 100%;
+            left: 20px;
+            margin-left: 0;
+            border-width: 5px;
+            border-style: solid;
+            border-color: var(--guide-color) transparent transparent transparent;
+            transition: border-color 0.2s ease;
+        }
+
+        @media print {
+            * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+            .print-hide, button, .btn-delete-col, #connection-badge, #save-controls, #date-picker,
+            .cursor-pointer, input[type="date"], .rounded-full, i[data-lucide],
+            #loading-spinner, #channel-manager-ui, #column-guide-box, #monthly-stats-section, #monthly-channel-stats-section, #connection-status-badge, #stats-tab-bar {
+                display: none !important;
+            }
+            @page { size: A4 landscape; margin: 8mm 10mm; }
+            body { background-color: white !important; font-size: 11pt !important; }
+            #app-screen { padding: 0 !important; margin: 0 !important; box-shadow: none !important; border: none !important; max-width: 100% !important; }
+            table { width: 100% !important; min-width: 0 !important; border-collapse: collapse !important; }
+            th, td { border: 1px solid black !important; }
+        }
+        
+        tr.focused-row td { background-color: #e0e7ff !important; }
+
+        .stats-tab { cursor: pointer; transition: all 0.15s ease; }
+        .stats-tab-content { transition: opacity 0.15s ease; }
+
+        /* 클립보드 복사/붙여넣기 */
+        .row-copied td { background-color: #dbeafe !important; }
+        .row-copied td:first-child { position: relative; }
+        .row-paste-ready td:first-child { cursor: pointer; }
+        .row-paste-ready:hover td { background-color: #f0fdf4 !important; }
+        
+        #clipboard-badge {
+            position: fixed; bottom: 20px; left: 50%; transform: translateX(-50%);
+            z-index: 200; padding: 8px 16px; border-radius: 999px;
+            background: #1e40af; color: white; font-size: 12px; font-weight: bold;
+            box-shadow: 0 4px 12px rgba(0,0,0,0.3); display: none;
+            animation: slideUp 0.3s ease;
+        }
+        #clipboard-badge.show { display: flex; align-items: center; gap: 8px; }
+        @keyframes slideUp { from { opacity:0; transform: translateX(-50%) translateY(20px); } to { opacity:1; transform: translateX(-50%) translateY(0); } }
+        
+        .toast-msg {
+            position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+            z-index: 300; padding: 12px 24px; border-radius: 12px;
+            font-size: 14px; font-weight: bold; pointer-events: none;
+            animation: toastPop 0.3s ease;
+        }
+        @keyframes toastPop { from { opacity:0; transform: translate(-50%,-50%) scale(0.8); } to { opacity:1; transform: translate(-50%,-50%) scale(1); } }
+
+        /* 피드백 모달 */
+        #feedback-overlay { display:none; position:fixed; inset:0; z-index:500; background:rgba(0,0,0,0.5); }
+        #feedback-overlay.show { display:flex; align-items:center; justify-content:center; animation: fadeIn 0.2s ease; }
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} }
+        #feedback-panel { width:95%; max-width:500px; max-height:85vh; background:white; border-radius:12px; box-shadow:0 20px 60px rgba(0,0,0,0.3); display:flex; flex-direction:column; overflow:hidden; }
+        .fb-tab { padding:8px 12px; font-size:12px; font-weight:bold; cursor:pointer; border-bottom:2px solid transparent; transition:all 0.15s; }
+        .fb-tab.active { border-bottom-color:#1e40af; color:#1e40af; }
+        .fb-tab:not(.active) { color:#9ca3af; }
+        .fb-status { display:inline-block; padding:2px 8px; border-radius:999px; font-size:10px; font-weight:bold; }
+        .fb-status-접수 { background:#fef3c7; color:#92400e; }
+        .fb-status-진행중 { background:#dbeafe; color:#1e40af; }
+        .fb-status-완료 { background:#d1fae5; color:#065f46; }
+        .fb-cat { display:inline-block; padding:1px 6px; border-radius:4px; font-size:10px; font-weight:600; }
+        .fb-cat-버그 { background:#fee2e2; color:#991b1b; }
+        .fb-cat-개선 { background:#e0e7ff; color:#3730a3; }
+        .fb-cat-기타 { background:#f3f4f6; color:#374151; }
+        .fb-badge { position:absolute; top:-4px; right:-4px; background:#ef4444; color:white; font-size:9px; font-weight:bold; min-width:16px; height:16px; border-radius:999px; display:flex; align-items:center; justify-content:center; padding:0 4px; }
+        .fb-badge-dev { position:absolute; top:-4px; left:-4px; background:#3b82f6; color:white; font-size:9px; font-weight:bold; min-width:16px; height:16px; border-radius:999px; display:flex; align-items:center; justify-content:center; padding:0 4px; }
+
+        @keyframes stamp-pop {
+            0% { transform: scale(1.5) rotate(-5deg); opacity: 0; }
+            100% { transform: scale(1) rotate(-5deg); opacity: 1; }
+        }
+        .stamp-animation {
+            animation: stamp-pop 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275) forwards;
+        }
+
+        /* 로고 전등 효과 */
+        .logo-wrapper {
+            position: relative;
+            display: inline-block;
+        }
+        .logo-wrapper img {
+            transition: opacity 0.8s ease;
+        }
+        .logo-wrapper .logo-red {
+            display: block;
+        }
+        .logo-wrapper .logo-yellow {
+            display: none;
+        }
+        .logo-wrapper.on .logo-red {
+            display: none;
+        }
+        .logo-wrapper.on .logo-yellow {
+            display: block;
+        }
+        .logo-light-glow {
+            position: absolute;
+            top: 18%;
+            left: 56%;
+            width: 35%;
+            height: 55%;
+            border-radius: 50%;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.8s ease;
+            background: radial-gradient(circle, rgba(255,200,0,0.5) 0%, rgba(255,200,0,0.2) 40%, rgba(255,200,0,0) 70%);
+        }
+        .logo-wrapper.on .logo-light-glow {
+            opacity: 1;
+            animation: bulb-pulse 2.5s ease-in-out infinite;
+        }
+        @keyframes bulb-pulse {
+            0%, 100% { opacity: 0.7; transform: scale(1); }
+            50% { opacity: 1; transform: scale(1.08); }
+        }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans text-xs md:text-sm">
+
+    <div id="column-guide-box">안내: 호텔타임->"호텔타",호텔나우->"호텔나",나머지 채널은 "첫글자"입력후 TAB키를 누르면 자동완성 되면서 이름칸으로 넘어갑니다.</div>
+    <div id="toast-container"></div>
+    <div id="clipboard-badge"><span id="clipboard-badge-text"></span><button onclick="window.clearClipboard()" style="background:rgba(255,255,255,0.2);border:none;color:white;padding:2px 8px;border-radius:999px;font-size:11px;cursor:pointer;">취소</button></div>
+
+    <!-- 피드백 모달 -->
+    <div id="feedback-overlay" onclick="if(event.target===this)window.closeFeedback()">
+        <div id="feedback-panel">
+            <div class="flex items-center justify-between p-4 border-b border-gray-200 bg-gray-50">
+                <div class="flex items-center gap-2">
+                    <h2 class="font-bold text-base text-gray-800">피드백</h2>
+                    <span id="fb-admin-badge" class="hidden px-2 py-0.5 bg-red-500 text-white text-[10px] font-bold rounded-full">관리자</span>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button id="fb-admin-exit-btn" onclick="window.exitFbAdmin()" class="hidden text-[10px] text-red-500 hover:text-red-700 font-bold">관리자 해제</button>
+                    <button onclick="window.closeFeedback()" class="w-8 h-8 flex items-center justify-center rounded-full hover:bg-gray-200 text-gray-500 text-lg font-bold">&times;</button>
+                </div>
+            </div>
+            <div class="flex border-b border-gray-200 bg-white">
+                <button onclick="window.switchFbTab('write')" data-fbtab="write" class="fb-tab flex-1 text-center">작성</button>
+                <button onclick="window.switchFbTab('list')" data-fbtab="list" class="fb-tab active flex-1 text-center relative">목록 <span id="fb-list-count" class="text-[10px] text-gray-400 ml-1"></span></button>
+            </div>
+
+            <!-- 작성 탭 -->
+            <div id="fb-tab-write" class="flex-1 overflow-y-auto p-4 flex flex-col gap-3 hidden">
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-600 mb-1.5">카테고리</label>
+                    <div class="flex gap-2" id="fb-category-btns">
+                        <button onclick="window.setFbCategory('버그')" data-cat="버그" class="flex-1 py-2 rounded-lg border-2 border-red-300 bg-red-50 text-red-700 text-xs font-bold transition-all hover:bg-red-100">버그</button>
+                        <button onclick="window.setFbCategory('개선')" data-cat="개선" class="flex-1 py-2 rounded-lg border-2 border-gray-200 bg-white text-gray-500 text-xs font-bold transition-all hover:bg-indigo-50">개선</button>
+                        <button onclick="window.setFbCategory('기타')" data-cat="기타" class="flex-1 py-2 rounded-lg border-2 border-gray-200 bg-white text-gray-500 text-xs font-bold transition-all hover:bg-gray-50">기타</button>
+                    </div>
+                </div>
+                <div>
+                    <label class="block text-[11px] font-bold text-gray-600 mb-1.5">내용</label>
+                    <textarea id="fb-content" rows="4" class="w-full border border-gray-300 rounded-lg p-3 text-sm outline-none resize-none focus:border-blue-400 focus:ring-1 focus:ring-blue-200" placeholder="개선사항이나 버그를 알려주세요..."></textarea>
+                </div>
+                <div class="bg-gray-50 rounded-lg p-3 border border-gray-200">
+                    <div class="text-[10px] font-bold text-gray-500 mb-1">자동 첨부 정보</div>
+                    <div id="fb-auto-info" class="text-[11px] text-gray-600 space-y-0.5"></div>
+                </div>
+                <button onclick="window.submitFeedback()" id="fb-submit-btn" class="w-full py-2.5 bg-blue-600 text-white rounded-lg font-bold text-sm hover:bg-blue-700 transition-colors">피드백 보내기</button>
+            </div>
+
+            <!-- 목록 탭 -->
+            <div id="fb-tab-list" class="flex-1 overflow-y-auto">
+                <div id="fb-list-content" class="p-3 space-y-3"></div>
+                <div id="fb-list-empty" class="p-8 text-center text-gray-400 text-sm hidden">등록된 피드백이 없습니다</div>
+            </div>
+        </div>
+    </div>
+
+    <div id="app-screen" class="min-h-screen bg-gray-100 p-2 md:p-4">
+        <div class="max-w-[1600px] mx-auto bg-white shadow-lg rounded-lg overflow-hidden border border-gray-300">
+            
+            <div class="p-3 md:p-4 border-b border-gray-300 bg-blue-50 print:hidden">
+                <div class="relative flex flex-col items-center mb-4">
+                    <div class="absolute left-0 top-1/2 z-10" style="transform:translateY(-50%);">
+                        <div id="logo-wrapper" class="logo-wrapper off">
+                        <img src="data:image/png;base64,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vXff9pO5J9SbzaeefvL4446dOmUqANx4/Z+OOvrId954BeAozhkRxVIWiv5/3nj9peefX33W6nvuucfw8LJqpb7+hustW7pi8eJFc+Zs9v5774+Orvzgw/e/sttXZ642c9Eni2q1yrvvvLn2OutuvuWWYQzDS5fe/NBD66yzzk4771ipthYtXDg6OrJy5Yo5G2/2/JOPrbnWWt854iiGPklC5hLgqNgZFfEWIjCQHmdtlRJDCaCwLWjyuh2WE5y8uUQiprPPqLN2UC4Vh5ct/9e8x/55/8PnnnvuLrvttmz58OWXXbzTV3bdZbc9Ljz3vA/ee/fIo46+4OyzPvp44eabbzFl6tQ5m272yzPOZDx3+JHfP/XUX9TGW+efc9baa8469gfH9pZKQ4uHzz3rzMOPOGLr7XaMonjJ0iXXXvNXAJj7ox+Vyz3rrD3rpBNPCBj8/fprHn/88QMPPPC88y94/4MPR1esyJVKP/npidf96Q//+fcbkwf7VeQuhfQDvmjR0I/nnrD++hvOe2Den6++etqk0mkn/XTlsiWehz/8/vfKAZx99pmVanWNddf/6U9/nEP42zV/vumGv8+cOXPJkqVPPvHE1tt9sVKpnXbqKX6+AACFYrHc23PZ7y95/d8vf/TZ4l+fdsoG6619+cW/ffax+VG7deS3D683mi+//NKZvzytXERE8DgygCOO+Pbxxx4z/9FHzr/owuFKW5KIJcRStgniWKyz7vq1CATAehusP7xypA2waLhWr9WHRpujTWi2o/mPPXLuOReMjY298tIruaLXjuNC0X/79dfP/dUve/L5xx6aVx0ff3Teg9f95X+LDN5787Wrr/j9QBHnHnf0//7hyg8XvHf0t7/lMbj99pu/fejBYyMrfz537gtPP0lR6+jvfPOTD9/7zblnXH/939DzDznwgHvvuevFF57/8P0FnPPm+Egch9xzo0bDvs4x7wFD9BkreJwzz+eY94gZU8dW6axSOn1n6jcsyVBwzkdGR5544rF5Dz24x177nPDDYz8bGtp111333WP3r3xpm48+eO/4447dc5eddtpp56eefHKjDTdYc611pvWVX3r+2VzgLR9asmJ4+dtvvT579mrPPf/8W2+9tdGG6w30FvP5/EMPzhuvVCbNWK1Wb/YNTl7w2VCj0TzppJ+f+OOfFPOFJQsXr73mGnN/dNxuu3x56622evjRJzb+wgZTJs/46KNPfD9YtuSzyYM9xVLeAxBAQQCPPf74euuv973vfvvnJ//suWefbjeaW2619emnnXrhOeegFE89+9Ibb7y25lprzZgx44P3P3jnw08GBgeP++EP5x537AF7ffXAgw7mfjB9+vT/vPZ6T4Abb7rxLl/ZLQ/QaDRzpdI9d9+9/777HHP094455vvz/nU3gtxm2+1O+OH3zz77rCWLPq3WhMe9fD63YuXYWaef9rd/3DBerXzy0cdX/u78+/55Z7mXxVKEMRCAAEIPGADnPAgCD8D3fWQoiXoK8Nj8xydNmjRr1mrbf3GHu+66K2AgQZZ8WLxoYdhqbL/DDr849ZTVpg7GsVDsrMzzcvkcAPT29Z11xukXX3hB/+Dg0/OfDDzvwIMPmXv88d8/5gePPfLY/EcfnrPxxhf/5oILL7jg0XkPhK3mtJmzTjvtV785/4Kv7fHV6TOmH3roIVMmlaUU0G2kd6e4ONUO8pIBjw4enToiQJUtMwwQGv/KGTSajS/M2eh3F54fSRFLaAIwJGK8BSAJ/FxgIgASIEMpwyhqAeQCf7XZs/sGBi+58o/rrL/+F7ff5qHHHn//vfeO/M53br/j9v/7xw33z3vkmfmPPP7YIz8/5ZcijhCQqbQ+IkiBKErlcowcABrtsNTb+9vLrnrn9f8cN3duqbcHgCJBOd90MgCQlPlcDgAk8wGwHcUe49zzAKDc2xuLKArD8Xq7JZb/6uzzB6fMrNUakfDaBMuXLv/lKT/92tf2CpicPGmgBVBvtEIhdMQK2Gw0Jw30A0Ch3CdiwVGWyqWahFob86USkYwBegN+z8OP9fX1f/fb35o2bdpxR//Az/nHHDc3bAJnjHvQDqNGrRogIECzVh0YGOQADIExjwERwD/vvffVV/990i9Oe2/BOyuWDzciKubzlZrYb79969XqH6+64u233jj7/AsL+bzvK5Z22Q4jAdBX7i2WewBg2pSplVqNcW/KlKkA0Ds4pfLmW+OV6swZ0wBg0uQp5XKZQTQw0BcBXzwaFvJ+s9kcrkYzhKpAMCdnCUQUCogJ8x5JKQWRxzASEIqkN8wEvWR4vBAhUXyYJlU1WEz7IyEK4+HlKyoRLBuPRqqRD4CS2s22D+AhbLzZ5hdf8vv75z369NNP77zLV5avGG3Um3mAOZts9sKzLwwMDLzw3NNE9PtLrwgbzTkbz0GPv/P+h9dfd922W20+Z+ONQQqfUWVsbL3VpwPnV1551dV/vm75ipHVZs9evGixYnuP2mHO90eHl6+37tqzZs5a+MknI5VqUOh55ulnF3z0SU8pF0awzTbbvPTCi/Of+/d11/xtjTXXLPX2vPDC87fcdscdd901vGzZrjvtsPrsNRvV2lZbbb1ieHmxGDSb9VYUMoSFi4eGly0/5KBDps+YsWLFcB6gXCo/++STAMCQqtXq5ltvc+ttt7/7ydIbb7ppgy9sFMYyDsMyA99jIow8jxNRpQXrbLDB2+++d99D89da9wutVvOTjz/u6+thCIyjj7Dd9ttddvHvP12y/KEnnr7zzjt33PnLEUA+78dhu6+v/NmSFa++/PL5F1+++177/eqs80o9pQfvuXuggH7AFyz4YOONN776qv/ZcccvPfDA/dNXX/35Z58bbcEjjzxerVY5wKeLPnvmqSfroXzrrTc23HDDWIR33XlnneCxRx6ZNHXaGutu8PAjjzYk3P/gvHIxN2mgv91sBp7ncQaIcSyHFn0qhcGgGVVlXXApKRIQS2xFFAmMYlWD03kH/otfnemUFp0qiZtYSg0S02z4eno94MxZq6+97voIEHCOnPmeP2v1WbPXXnu0Em6//XYjI6NPPfPU8SecuMkWmzQa8eqrz569zto7f2mnhQs/emr+IxtusOEmm21drzUefuih11/7zwk/PnHjTbd8f8G78x64L46j008/s5ArFIrltb8wZ9vtdnx43rzFiz8765zzJk2dXKk01153vRlTJyHz115n7X333fuhhx966uknN5qz6Zbb7LjFlpstX76yWqluveUmlWp7zdnTZq0++/+u++sas2eeevrpS1eMvvDMUxHh8y+8+MtfnbHG7Flbb7PtIw/d/9i8+2fPmrn5VluPrKxssOFGpZ7J06dNC+Pw8iuuXLFi5Y47fmnr7befM2fj5597dt0NNwqCQt/g1L12//LYeOUPV162/nrrn/CTk1eOjgPAlttuLWLRqNc23XwrIBaG8ZprTp80OPm6v/75oXn3/2juCRtvssmrr72+/Re3DtuyHdK22287NDR07Z/+8NQTT/zkZ7/YaZevVGqxz/HTTz/Zfffd333rTSKY+8PvT5oxff3VZ4aSf/rJx1/e6UthBGMrl55//vl33H3v2Hhl7k9+vtGcLd558/Vbbvo7ktj+i9tvs80299x73/Llw3feeff22233jQP3f+mllz5duPD551+ojY/+/JRT199gvaElS668/PKRlSNnnnk2Z/4nH3+wy85floSFAi8WSrfdctMXd/xyuVSWUjJn7LybqZZ6dJChczBtNDhcExPxvIMzg9mdIQamD5GIPI8V8lhrSDTjTX0PfR8bTcWjg30lzhm0Qqo2RCFgvof1hvR87C8xBhRLHK2JcpF5HiJAsyVbbRro5QwIEStNKQUV8qxSF76P5SIHgEZTNJuyVOJRRHEMPSUWxVIS9BR5TMQRqw0ZRtTfy8OIGg3JEQhkucS5xxhRK8bFS5b9fO6xN95+WzEXNFuy3hSlPO8pMEGEhCO1OJ9nYZvimDjHconFAgMPiKhal7kAy3k23pCMgxAUhbKvxwsjDAKo1mMEzOVYo0k+x3wO6q0YiCvqjXKRxRIJKO+BJGw0o1gwZk5qT5lXK1EQMN/nlZpQc9PzRRaFkgiCHGs2IimRkOUDFIoWk7BUQCnl8Eht6pQekiyOZKnIKvWor+wLAe2Qjjnq8N/+7pJS3/RiAfry/q/POXfNmTOOPuaYWjMSxMO2LPZ4K1bW+8s5ZBiGVCzwKAQhiZDyOdZsC2FYC1dRjEknp3Sh2st2ozulbtvGiJD0m7nErAgoIqq0BfMYSV0ybrdFqyU59xAYSRodaxMBMsY5b7ep3ZLMY1Eslo1EKuHPPT5eCS3iljE2PNJWgqxc0XY15pyFoVzRigGIMWSc1+uRYmYYr8VK4TaaMUMkkowzQLZytM0YMsbV8IXxagSEBBQEXk+5uNOXd6nX41YDiYTn+822bDRjVbH3OG80YsVMQQDjlQgRqyqL6PFGS1brIfcYtRX8hY+MR4xhvUkMGYCs1wXzeCRlWCPGmOlqgPFKhAwRqC5JTTG2GWgiOTIWc+63Q9lotTn3VPq83oiVmqg3YqZJ9SmMVEKJEKnekIg42NffrEcAkjE2Vok45yPjESD4jA1MmtwIqc/3R8frPPCLPf2CBTFArUmcSUCsVqJSodhqCwCBjFUbySDlWj1mnHFVsDXDxzoFi03ENrOsEkHSEYoG0UVOdhUd+jmnIqZh9jBRlbcD8A4mz6Y5t7NPibYQmTAXdO2FTx+GDkp6jbOwkHxFXEeWVIoxzOdZs6koK6ArsW8SskCqDOhgGjLuQ8egKzANMOkDnyqNd7b0JhWYdL3FjjwxOTBMzdFJRuvof0IigjgOGfMAuCqcSykAiTGmp1Yo7gs9n16XHK0rpR9baq1qhthLKwzpZCnpdbb/urwaO9uGCBPOvO+ESibzrrRhlWZNJtoqglU213a1yF0btpI7d07RyrQykZ2GZ0gciaQkRfjedb7LBJTrEzy5piaRkMWgujyPqwTp26IZ2p51wxbUjRejuz0CXW62MzIBgCFHVfgnO3qepIJh6Zk7LPW+zOJl1Isx1cahEqO66jvBomU24v8BdJEZtVy/zIAAAAAedEVYdGljYzpjb3B5cmlnaHQAR29vZ2xlIEluYy4gMjAxNqwLMzgAAAAUdEVYdGljYzpkZXNjcmlwdGlvbgBzUkdCupBzBwAAAABJRU5ErkJggg==" alt="Hotels ON - Disconnected" class="logo-red h-14 md:h-20 object-contain">
+                        <img src="data:image/png;base64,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zRZb/uCN119b2736/fc/mvPQY319fUa19KeHH5v33gfjmsUXn8/vW9szY+aG6ZRYuui7Rx97sr+nK5VkQmPvvDnv4UefWLhwkZ5glVL+qafmvvby60NDxXWmTt1jjz0Nk7I6vvTiK++9+2EyzSuGXL5s2aeffPbC317hzNQFFPODL/71b6/87TUAZUoUWqJskeG2ZTc38a8+/2reu+/bxPl9a9euWLbszTfeNYwKE9iU5csWL3777+/oTOkC+gf71/auefftfwwM9BeKhVdefvO///m8tVkU88OPPvSnf77/NgPr7HPP6xzXmk6x7tWr35/3L8aBIeSHhwv5wU//9WmpWEimmCIgokSSLV68bHg4f9udd3zy6WcD+ZJDvEbUlmUvv/D86lWrn3326aee+AvX+AP33Xf5pZc9MOeRiRPXueHG2XfffdeUzqa3X3+5OZuZ984bKY4SiBAsoFSG5UcKn3+5oFotcQaVckEpkyEUCgXDrCplahqtWrEyPzSUyvCqUSGwBvr71q5Z05ITdk9UV1f3mjU92ZwgUAiGaRRXLF/OVPXB++7+5F8fEFj1ABnPQ+AcNO6hcaGZFcIZvqUcX7K2jgBqsUfESI5ZE3z58mWr1qzp6+v/4vP/nHjySddde03XqlU/3mHHb776718embPxJpu8MPfpwd7uTTfeKJ/Pf79kcUoXt9x806677HzuOb++5/4//u3lVz758IMfbL3Vm6+/su7Uyeedc+YPf7j9woWDkyaNl8Tuvf22P//50VN/+ctsLrtyxcqv53/5y9NO2/uwA3fYeRclzTdf/dt99973wGOPVKrVgb61b7/55h133mpapk2Pb0qrPaM//Mc5r73+aktry6sv/232rTefc9YlK5Z/v+nGG997x21P//Wvb78177FHH54xY/pf/zr3/nvvuWz2jQvnfzljxowf77L7om8XIVjfLFi415577rjzTr29vf/48KNdd//Z+b8+/abbbvv3/O+vveqKqVOnPvbnOX/844O333rvP975+1ZbbbXgm28e+OND7Z0TDAtLReunO279wF1sww02uGX2ne0dLYqgUiVSkiP7btGC3XbfDYkqpH62977/fP89qdRAQVqWHCoU2wyVYPjGay/Oefjhm26+aeXa4UyuyTRVSmefffrZnXfcOr6jHZDffvvsyy6+7IBDDv/prjtcdfm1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" alt="Hotels ON - Connected" class="logo-yellow h-14 md:h-20 object-contain">
+                            <div class="logo-light-glow"></div>
+                        </div>
+                    </div>
+                    <div class="text-center z-10">
+                        <h1 class="text-2xl md:text-4xl font-bold text-gray-800 flex items-center justify-center gap-3">
+                            정산 일지
+                            <span id="loading-spinner" class="hidden"><i data-lucide="loader-2" class="animate-spin text-blue-500" width="24" height="24"></i></span>
+                        </h1>
+                    </div>
+
+                    <div class="md:absolute md:right-0 md:top-1/2 flex mt-4 md:mt-0 shrink-0" style="transform:translateY(0); md:transform:translateY(-50%);">
+                        <div class="flex items-center gap-1.5 px-3 py-1.5 bg-white border border-gray-300 rounded-lg shadow-sm">
+                            <i data-lucide="user" width="14" height="14" class="text-gray-500"></i>
+                            <span class="text-[10px] font-bold text-gray-500">담당</span>
+                            <input type="text" id="staff-name" class="w-16 md:w-20 text-center outline-none text-sm font-semibold ime-active border-b border-gray-300 focus:border-indigo-500 transition-colors bg-transparent" placeholder="이름">
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="flex flex-col sm:flex-row items-center justify-center gap-3 bg-white/40 p-3 rounded-lg border border-blue-100 relative">
+                    <div class="sm:absolute sm:left-3 flex items-center" style="bottom:12px">
+                        <div class="px-3 py-1.5 bg-indigo-600 text-white text-xs md:text-sm rounded-full flex items-center gap-1.5 font-bold shadow-sm">
+                            <i data-lucide="building-2" width="14" height="14"></i>라라비안코 호텔
+                        </div>
+                    </div>
+                    <input type="date" id="date-picker" class="absolute w-0 h-0 opacity-0 pointer-events-none">
+
+                    <div class="flex items-center justify-center gap-4">
+                        <button onclick="window.changeDate(-1)" class="w-10 h-10 flex items-center justify-center bg-indigo-50 text-indigo-600 border border-indigo-100 rounded-full hover:bg-indigo-100 transition-colors shadow-sm">
+                            <i data-lucide="chevron-left" width="22" height="22"></i>
+                        </button>
+                        <div class="font-bold text-gray-800 text-base md:text-lg min-w-[150px] text-center border-x border-blue-100/50 px-4">
+                            <span id="current-date-display"></span>
+                        </div>
+                        <button onclick="window.changeDate(1)" class="w-10 h-10 flex items-center justify-center bg-indigo-50 text-indigo-600 border border-indigo-100 rounded-full hover:bg-indigo-100 transition-colors shadow-sm">
+                            <i data-lucide="chevron-right" width="22" height="22"></i>
+                        </button>
+                    </div>
+
+                    <div class="sm:absolute sm:right-3 flex items-center gap-2" style="bottom:12px">
+                        <div id="save-controls" class="h-5"></div>
+                        <div onclick="window.openDatePicker()" class="px-2 py-1 bg-indigo-600 text-white text-[10px] md:text-[11px] rounded-lg flex items-center gap-1 font-bold shadow-sm cursor-pointer hover:bg-indigo-700 transition-colors">
+                            <i data-lucide="calendar" width="12" height="12"></i>달력
+                        </div>
+                        <button onclick="window.openMonthlyModal()" class="relative px-2 py-1 bg-indigo-700 text-white text-[10px] md:text-[11px] rounded-lg flex items-center gap-1 font-bold shadow-sm hover:bg-indigo-800 transition-colors">
+                            <i data-lucide="bar-chart-2" width="12" height="12"></i>월간통계
+                        </button>
+                        <button onclick="window.openChannelStatsModal()" class="relative px-2 py-1 bg-teal-600 text-white text-[10px] md:text-[11px] rounded-lg flex items-center gap-1 font-bold shadow-sm hover:bg-teal-700 transition-colors">
+                            <i data-lucide="bar-chart-3" width="12" height="12"></i>채널현황
+                        </button>
+                        <button onclick="window.openChannelMgrModal()" class="relative px-2 py-1 bg-emerald-700 text-white text-[10px] md:text-[11px] rounded-lg flex items-center gap-1 font-bold shadow-sm hover:bg-emerald-800 transition-colors">
+                            <i data-lucide="settings-2" width="12" height="12"></i>채널관리
+                        </button>
+                        <button id="fb-open-btn" onmousedown="window.fbBtnDown(event)" onmouseup="window.fbBtnUp()" onmouseleave="window.fbBtnUp()" ontouchstart="window.fbBtnDown(event)" ontouchend="window.fbBtnUp()" ontouchcancel="window.fbBtnUp()" class="relative px-2 py-1 bg-gray-700 text-white text-[10px] md:text-[11px] rounded-lg flex items-center gap-1 font-bold shadow-sm hover:bg-gray-800 transition-colors">
+                            <i data-lucide="message-square-plus" width="12" height="12"></i><span id="fb-btn-label">피드백</span>
+                            <span id="fb-unread-badge" class="fb-badge hidden">0</span>
+                            <span id="fb-dev-badge" class="fb-badge-dev hidden">0</span>
+                        </button>
+                        <button onclick="window.shareToKakao()" class="px-2 py-1 bg-yellow-400 text-yellow-900 text-[10px] md:text-[11px] rounded-lg flex items-center gap-1 font-bold shadow-sm hover:bg-yellow-500 transition-colors">
+                            <i data-lucide="send" width="12" height="12"></i>보고
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="flex flex-col lg:flex-row">
+                <div class="flex-grow p-2 md:p-4 overflow-hidden bg-white">
+                    <div class="flex flex-col lg:flex-row gap-4 mb-6">
+                        <div class="flex-1 min-w-0">
+                            <div id="dorm-section" class="table-container shadow-sm border border-gray-200"></div>
+                        </div>
+                        <div class="flex-1 min-w-0">
+                            <div id="hotel-section" class="table-container shadow-sm border border-gray-200"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="w-full lg:w-[400px] p-2 md:p-4 bg-gray-50 border-t lg:border-t-0 lg:border-l border-gray-300 flex flex-col gap-4 shrink-0">
+
+                    <!-- ========== 1) 항상 표시: 일일 매출 집계 + 월누적 ========== -->
+                    <div class="border-2 border-black bg-white rounded-lg overflow-hidden shadow-md">
+                        <div class="bg-yellow-200 text-center font-bold p-2 border-b-2 border-black text-base">일일 매출 집계</div>
+                        <div class="table-container !rounded-none">
+                            <table class="w-full text-center border-collapse text-sm">
+                                <thead>
+                                    <tr class="bg-gray-200 border-b border-black text-[13px] font-bold">
+                                        <th class="p-1 border-r border-black">구분</th>
+                                        <th class="p-1 border-r border-black">계좌</th>
+                                        <th class="p-1 border-r border-black">카드</th>
+                                        <th class="p-1 border-r border-black">현금</th>
+                                        <th class="p-1 border-r border-black">채널</th>
+                                        <th class="p-1 bg-orange-50 font-bold">일계</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="summary-tbody"></tbody>
+                            </table>
+                        </div>
+                        <div class="p-4 bg-gray-800 text-white">
+                            <div class="flex justify-between items-center text-xl font-extrabold">
+                                <span>오늘 매출:</span>
+                                <span>₩ <span id="grand-total-sales">0</span></span>
+                            </div>
+                            <div class="flex justify-between items-center text-sm font-bold text-indigo-300 mt-1 pt-1 border-t border-gray-600">
+                                <span id="monthly-cumul-label">월누적:</span>
+                                <span>₩ <span id="monthly-cumul-inline">0</span></span>
+                            </div>
+                        </div>
+                        <div class="border-t-2 border-black">
+                            <div onclick="window.toggleMonthlyCumul()" class="bg-indigo-700 text-white text-center font-bold p-1.5 text-[13px] flex items-center justify-center gap-2 cursor-pointer hover:bg-indigo-600 transition-colors select-none">
+                                <span id="monthly-cumul-title">월누적 매출</span>
+                                <svg id="monthly-cumul-arrow" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" class="transition-transform duration-200"><polyline points="6 9 12 15 18 9"></polyline></svg>
+                            </div>
+                            <div id="monthly-cumul-body" class="hidden">
+                            <div class="table-container !rounded-none">
+                                <table class="w-full text-center border-collapse text-sm">
+                                    <thead>
+                                        <tr class="bg-indigo-50 border-b border-black text-[12px] font-bold">
+                                            <th class="p-1 border-r border-black">구분</th>
+                                            <th class="p-1 border-r border-black">계좌</th>
+                                            <th class="p-1 border-r border-black">카드</th>
+                                            <th class="p-1 border-r border-black">현금</th>
+                                            <th class="p-1 border-r border-black">채널</th>
+                                            <th class="p-1 bg-indigo-100 font-bold">월누적</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="monthly-cumul-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="p-3 bg-indigo-900 text-white">
+                                <div class="flex justify-between items-center text-lg font-extrabold">
+                                    <span>월누적 합계:</span>
+                                    <span>₩ <span id="monthly-cumul-grand">0</span></span>
+                                </div>
+                                <div id="monthly-cumul-compare" class="mt-2 text-[12px] font-medium border-t border-indigo-700 pt-2"></div>
+                            </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========== 2) 항상 표시: 시재금 + 기타매출 (세로 배치) ========== -->
+                    <div class="flex flex-col gap-3">
+                        <div class="border border-black bg-white rounded-lg overflow-hidden shadow-sm">
+                            <div class="relative flex justify-center items-center bg-green-200 p-2 border-b border-black">
+                                <span class="font-bold text-sm text-gray-800">시재금</span>
+                                <button id="btn-add-cash" class="absolute right-2 text-[11px] bg-white border px-2 py-0.5 rounded shadow-xs font-bold" onclick="addCashRegisterRow()">+ 행 추가</button>
+                            </div>
+                            <div class="table-container !rounded-none">
+                                <table class="w-full text-center text-xs min-w-0">
+                                    <thead>
+                                        <tr class="bg-gray-100 border-b border-black text-[11px] font-bold">
+                                            <th class="p-1 border-r border-gray-200">내용</th>
+                                            <th class="p-1 border-r border-gray-200">입금</th>
+                                            <th class="p-1 border-r border-gray-200">출금</th>
+                                            <th class="p-1 w-8">삭제</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="cash-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="p-2 flex justify-between font-bold bg-green-50 text-[13px] border-t border-black text-green-800">
+                                <span>현잔액:</span>
+                                <span id="cash-current-balance">0</span>
+                            </div>
+                        </div>
+
+                        <div class="border border-black bg-white rounded-lg overflow-hidden shadow-sm">
+                            <div class="relative flex justify-center items-center bg-yellow-100 p-2 border-b border-black text-yellow-900">
+                                <span class="font-bold text-sm">기타매출</span>
+                                <button id="btn-add-misc" class="absolute right-2 text-[11px] bg-white border px-2 py-0.5 rounded shadow-xs font-bold" onclick="addMiscRow()">+ 행 추가</button>
+                            </div>
+                            <div class="table-container !rounded-none">
+                                <table class="w-full text-center text-xs min-w-0">
+                                    <thead>
+                                        <tr class="bg-yellow-50 border-b border-black text-[11px] font-bold">
+                                            <th class="p-1 border-r border-gray-200">항목</th>
+                                            <th class="p-1 border-r border-gray-200">결제</th>
+                                            <th class="p-1 border-r border-gray-200">금액</th>
+                                            <th class="p-1 w-8">삭제</th>
+                                        </tr>
+                                    </thead>
+                                    <tbody id="misc-tbody"></tbody>
+                                </table>
+                            </div>
+                            <div class="p-2 flex justify-between font-bold bg-yellow-50 text-[13px] border-t border-black">
+                                <span>기타합계:</span>
+                                <span id="misc-total">0</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- ========== 3) 탭 영역: 통계 섹션들 ========== -->
+                    <div class="border-2 border-black bg-white rounded-lg overflow-hidden shadow-md">
+                        <div class="flex border-b-2 border-black bg-gray-100" id="stats-tab-bar">
+                            <div class="flex-1 py-2 text-[12px] font-bold text-center bg-gray-800 text-white">채널별 점유율</div>
+                        </div>
+
+                        <!-- Tab 1: 일일 채널별 현황 -->
+                        <div id="tab-daily-channel" class="stats-tab-content">
+                            <div class="flex border-b border-gray-300">
+                                <button id="dorm-hotel-tab-btn-dorm" onclick="window.switchDormHotelTab('dorm')" class="flex-1 py-1.5 text-[11px] font-bold text-center bg-red-600 text-white transition-colors">도미토리</button>
+                                <button id="dorm-hotel-tab-btn-hotel" onclick="window.switchDormHotelTab('hotel')" class="flex-1 py-1.5 text-[11px] font-bold text-center text-gray-500 hover:bg-gray-200 transition-colors">호텔</button>
+                            </div>
+                            <div id="dorm-channel-stats"></div>
+                            <div id="hotel-channel-stats" class="hidden"></div>
+                        </div>
+
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 월간통계 모달 -->
+    <div id="monthly-modal-overlay" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onclick="if(event.target===this)window.closeMonthlyModal()">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between p-3 border-b-2 border-black bg-indigo-700 text-white">
+                <span class="font-bold text-sm">월간 통계</span>
+                <button onclick="window.closeMonthlyModal()" class="text-white hover:text-indigo-200">
+                    <i data-lucide="x" width="16" height="16"></i>
+                </button>
+            </div>
+            <div class="overflow-y-auto flex-1">
+                <div id="monthly-stats-section">
+                    <div class="bg-indigo-600 text-white p-2 text-center font-bold text-[13px] border-b border-black">월별 매출 요약</div>
+                    <div id="body-monthlyStats">
+                        <div class="table-container !rounded-none">
+                            <table class="w-full text-center border-collapse text-xs">
+                                <thead>
+                                    <tr class="bg-indigo-50 border-b border-black font-bold">
+                                        <th class="p-1.5 border-r border-black">월</th>
+                                        <th class="p-1.5 border-r border-black text-blue-700">호텔</th>
+                                        <th class="p-1.5 border-r border-black text-red-700">도미</th>
+                                        <th class="p-1.5 border-r border-black text-yellow-700">기타</th>
+                                        <th class="p-1.5 font-bold">합계</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="monthly-summary-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 채널관리 모달 -->
+    <div id="channel-mgr-modal-overlay" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onclick="if(event.target===this)window.closeChannelMgrModal()">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between p-3 border-b-2 border-black bg-emerald-700 text-white">
+                <span class="font-bold text-sm">채널 관리</span>
+                <button onclick="window.closeChannelMgrModal()" class="text-white hover:text-emerald-200">
+                    <i data-lucide="x" width="16" height="16"></i>
+                </button>
+            </div>
+            <div id="channel-manager-ui">
+                <div class="p-3 bg-gray-50">
+                    <div class="flex gap-1 mb-3">
+                        <input type="text" id="new-channel-input" class="flex-grow p-1.5 border border-gray-300 rounded text-[13px] outline-none" placeholder="새 채널 이름 입력">
+                        <button onclick="window.addChannelFromUI()" class="px-3 py-1 bg-blue-600 text-white rounded text-xs font-bold">추가</button>
+                    </div>
+                    <div id="channel-list-container" class="flex flex-wrap gap-1 max-h-48 overflow-y-auto"></div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 채널현황 모달 -->
+    <div id="channel-stats-modal-overlay" class="hidden fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4" onclick="if(event.target===this)window.closeChannelStatsModal()">
+        <div class="bg-white rounded-xl shadow-2xl w-full max-w-md max-h-[80vh] flex flex-col overflow-hidden">
+            <div class="flex items-center justify-between p-3 border-b-2 border-black bg-teal-700 text-white">
+                <span class="font-bold text-sm">채널별 현황</span>
+                <button onclick="window.closeChannelStatsModal()" class="text-white hover:text-teal-200">
+                    <i data-lucide="x" width="16" height="16"></i>
+                </button>
+            </div>
+            <div class="overflow-y-auto flex-1">
+                <div id="monthly-channel-stats-section">
+                    <div class="flex border-b border-gray-300" id="channel-tab-bar">
+                        <button id="channel-tab-btn-daily" onclick="window.switchChannelTab('daily')"
+                            class="flex-1 py-1.5 text-[11px] font-bold text-center bg-teal-700 text-white transition-colors">
+                            📅 일별 현황
+                        </button>
+                        <button id="channel-tab-btn-monthly" onclick="window.switchChannelTab('monthly')"
+                            class="flex-1 py-1.5 text-[11px] font-bold text-center text-gray-500 hover:bg-gray-200 transition-colors">
+                            📊 월별 현황
+                        </button>
+                    </div>
+                    <div id="channel-tab-daily">
+                        <div id="monthly-channel-daily-content"></div>
+                    </div>
+                    <div id="channel-tab-monthly" class="hidden">
+                        <div id="monthly-channel-stats-content"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged, signInWithCustomToken } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+        import { getFirestore, doc, getDoc, setDoc, updateDoc, collection, onSnapshot, addDoc, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+        const myFirebaseConfig = {
+            apiKey: "AIzaSyAAeCIun7fnqKH_T6feE0sEpzsz76R5E2E",
+            authDomain: "lalavianco-app.firebaseapp.com",
+            projectId: "lalavianco-app",
+            storageBucket: "lalavianco-app.firebasestorage.app",
+            messagingSenderId: "610481031658",
+            appId: "1:610481031658:web:6c6eb6f69942575415ca93",
+            measurementId: "G-SNH0MFSTLC"
+        };
+
+        const appId = typeof __app_id !== 'undefined' ? __app_id : "sales-log-shared-v1";
+        let firebaseConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : myFirebaseConfig;
+
+        let app = initializeApp(firebaseConfig);
+        let auth = getAuth(app);
+        let db = getFirestore(app);
+
+        const DORM_ROOM_OPTIONS = ['201A','201B','201C','201D','202A','202B','202C','202D','203A','203B','203C','203D','301A','301B','301C','301D','302A','302B','302C','302D','303A','303B','303C','303D'];
+        const HOTEL_ROOM_OPTIONS = ['204','205','206','207','208','304','305','306','307','308','309','401','402','403','404','405','406','407','408','501','502','503','504','505','506','507','508','509','601','602','603','604','605','606','607','608','609'];
+        const DEFAULT_CHANNELS = ['연박', '야놀자', '부킹닷컴', '아고다', '워크인', '여기어때', '네이버', '호텔나우', '데일리호텔', '익스피디아', '꿀스테이', '호텔타임', '트립닷컴', '기타'];
+        const PAYMENTS = ['계좌', '카드', '현금', '채널'];
+        
+        const state = {
+            user: null,
+            date: new Date().toISOString().slice(0, 10),
+            dormData: [], hotelData: [], miscItems: [], cashRegister: [],
+            channels: [...DEFAULT_CHANNELS],
+            staffName: '', approvals: { manager: null, ceo: null }, allLogs: [],
+            ui: { channelManager: false, dormStats: true, hotelStats: true, monthlyStats: false, monthlyChannelStats: false }
+        };
+
+        window.state = state;
+        window.PAYMENTS = PAYMENTS;
+
+        // === 클립보드 (행 복사/붙여넣기) ===
+        let _clipboard = null; // { type:'dorm'|'hotel', data:{channel,name,nights,payment,remarks} }
+        let _longPressTimer = null;
+        const LONG_PRESS_MS = 500;
+
+        window.showToast = (msg, color = '#1e40af') => {
+            const el = document.createElement('div');
+            el.className = 'toast-msg';
+            el.style.background = color;
+            el.style.color = 'white';
+            el.textContent = msg;
+            document.body.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; el.style.transition = 'opacity 0.3s'; setTimeout(() => el.remove(), 300); }, 1200);
+        };
+
+        window.copyRow = (idx, type) => {
+            const list = type === 'dorm' ? state.dormData : state.hotelData;
+            const r = list[idx];
+            if (!r.name && !r.channel) { window.showToast('복사할 데이터가 없습니다', '#dc2626'); return; }
+            _clipboard = {
+                type: type,
+                roomNumber: r.roomNumber,
+                data: { channel: r.channel || '', name: r.name || '', nights: r.nights || '', payment: r.payment || '', remarks: r.remarks || '' }
+            };
+            const badge = document.getElementById('clipboard-badge');
+            document.getElementById('clipboard-badge-text').textContent = `${r.roomNumber} ${r.name || r.channel} 복사됨 - 빈 행을 눌러 붙여넣기`;
+            badge.classList.add('show');
+            window.showToast(`${r.roomNumber} 복사 완료`, '#1e40af');
+            renderAll();
+        };
+
+        window.pasteRow = (idx, type) => {
+            if (!_clipboard) return;
+            const list = type === 'dorm' ? state.dormData : state.hotelData;
+            const r = list[idx];
+            if (r.name || r.channel || r.price > 0) { window.showToast('이미 데이터가 있는 행입니다', '#dc2626'); return; }
+            r.channel = _clipboard.data.channel;
+            r.name = _clipboard.data.name;
+            r.nights = _clipboard.data.nights;
+            r.payment = _clipboard.data.payment;
+            r.remarks = _clipboard.data.remarks;
+            r.price = 0;
+            window.showToast(`${r.roomNumber}에 붙여넣기 완료`, '#16a34a');
+            renderAll();
+            window.autoSave();
+        };
+
+        window.clearClipboard = () => {
+            _clipboard = null;
+            document.getElementById('clipboard-badge').classList.remove('show');
+            renderAll();
+        };
+
+        window.handleRoomCellDown = (idx, type, event) => {
+            event.preventDefault();
+            if (_longPressTimer) clearTimeout(_longPressTimer);
+            const list = type === 'dorm' ? state.dormData : state.hotelData;
+            const r = list[idx];
+            const isEmpty = !r.name && !r.channel && !(r.price > 0);
+            if (_clipboard && isEmpty) {
+                window.pasteRow(idx, type);
+                return;
+            }
+            _longPressTimer = setTimeout(() => { window.copyRow(idx, type); _longPressTimer = null; }, LONG_PRESS_MS);
+        };
+
+        window.handleRoomCellUp = () => {
+            if (_longPressTimer) { clearTimeout(_longPressTimer); _longPressTimer = null; }
+        };
+
+        const fmt = (n) => (n && n !== 0) ? n.toLocaleString() : '';
+        const fmtDisplay = (n) => n ? n.toLocaleString() : '0';
+        const parseNum = (val) => { const n = Number(String(val).replace(/,/g, '')); return isNaN(n) ? 0 : n; };
+
+        window.openDatePicker = () => {
+            const picker = document.getElementById('date-picker');
+            if (picker.showPicker) { picker.showPicker(); } else { picker.click(); }
+        };
+
+        window.formatPriceInput = (input, index, type) => {
+            const cursorPos = input.selectionStart; const oldValue = input.value; const numOnly = oldValue.replace(/[^\d]/g, ''); const formatted = numOnly ? parseInt(numOnly).toLocaleString() : '';
+            if (oldValue !== formatted) { input.value = formatted; const diff = formatted.length - oldValue.length; input.setSelectionRange(cursorPos + diff, cursorPos + diff); }
+        };
+
+        window.formatMiscPriceInput = (input, index) => {
+            const cursorPos = input.selectionStart; const oldValue = input.value; const numOnly = oldValue.replace(/[^\d]/g, ''); const formatted = numOnly ? parseInt(numOnly).toLocaleString() : '';
+            if (oldValue !== formatted) { input.value = formatted; const diff = formatted.length - oldValue.length; input.setSelectionRange(cursorPos + diff, cursorPos + diff); }
+        };
+
+        window.formatCashInput = (input, index, field) => {
+            const cursorPos = input.selectionStart; const oldValue = input.value; const numOnly = oldValue.replace(/[^\d]/g, ''); const formatted = numOnly ? parseInt(numOnly).toLocaleString() : '';
+            if (oldValue !== formatted) { input.value = formatted; const diff = formatted.length - oldValue.length; input.setSelectionRange(cursorPos + diff, cursorPos + diff); }
+        };
+
+        window.toggleUISection = (sectionKey) => { state.ui[sectionKey] = !state.ui[sectionKey]; renderAll(); };
+
+        window.switchStatsTab = (tabId) => {
+            document.querySelectorAll('.stats-tab-content').forEach(el => el.classList.add('hidden'));
+            document.querySelectorAll('.stats-tab').forEach(btn => {
+                btn.classList.remove('bg-gray-800', 'text-white');
+                btn.classList.add('text-gray-500', 'hover:bg-gray-200');
+            });
+            const target = document.getElementById('tab-' + tabId);
+            if (target) target.classList.remove('hidden');
+            const btn = document.querySelector(`[data-tab="${tabId}"]`);
+            if (btn) {
+                btn.classList.add('bg-gray-800', 'text-white');
+                btn.classList.remove('text-gray-500', 'hover:bg-gray-200');
+            }
+        };
+
+        window.openMonthlyModal = () => {
+            document.getElementById('monthly-modal-overlay').classList.remove('hidden');
+            lucide.createIcons();
+        };
+        window.closeMonthlyModal = () => { document.getElementById('monthly-modal-overlay').classList.add('hidden'); };
+        window.openChannelMgrModal = () => { document.getElementById('channel-mgr-modal-overlay').classList.remove('hidden'); lucide.createIcons(); };
+        window.closeChannelMgrModal = () => { document.getElementById('channel-mgr-modal-overlay').classList.add('hidden'); };
+        window.openChannelStatsModal = () => { document.getElementById('channel-stats-modal-overlay').classList.remove('hidden'); window.switchChannelTab('daily'); lucide.createIcons(); };
+        window.closeChannelStatsModal = () => { document.getElementById('channel-stats-modal-overlay').classList.add('hidden'); };
+
+        window.switchDormHotelTab = (tab) => {
+            document.getElementById('dorm-channel-stats').classList.toggle('hidden', tab !== 'dorm');
+            document.getElementById('hotel-channel-stats').classList.toggle('hidden', tab !== 'hotel');
+            const dormBtn  = document.getElementById('dorm-hotel-tab-btn-dorm');
+            const hotelBtn = document.getElementById('dorm-hotel-tab-btn-hotel');
+            if (tab === 'dorm') {
+                dormBtn.className  = 'flex-1 py-1.5 text-[11px] font-bold text-center bg-red-600 text-white transition-colors';
+                hotelBtn.className = 'flex-1 py-1.5 text-[11px] font-bold text-center text-gray-500 hover:bg-gray-200 transition-colors';
+            } else {
+                dormBtn.className  = 'flex-1 py-1.5 text-[11px] font-bold text-center text-gray-500 hover:bg-gray-200 transition-colors';
+                hotelBtn.className = 'flex-1 py-1.5 text-[11px] font-bold text-center bg-blue-600 text-white transition-colors';
+            }
+        };
+
+        window.switchChannelTab = (tab) => {
+            document.getElementById('channel-tab-daily').classList.toggle('hidden', tab !== 'daily');
+            document.getElementById('channel-tab-monthly').classList.toggle('hidden', tab !== 'monthly');
+            const dailyBtn   = document.getElementById('channel-tab-btn-daily');
+            const monthlyBtn = document.getElementById('channel-tab-btn-monthly');
+            if (tab === 'daily') {
+                dailyBtn.className   = 'flex-1 py-1.5 text-[11px] font-bold text-center bg-teal-700 text-white transition-colors';
+                monthlyBtn.className = 'flex-1 py-1.5 text-[11px] font-bold text-center text-gray-500 hover:bg-gray-200 transition-colors';
+            } else {
+                dailyBtn.className   = 'flex-1 py-1.5 text-[11px] font-bold text-center text-gray-500 hover:bg-gray-200 transition-colors';
+                monthlyBtn.className = 'flex-1 py-1.5 text-[11px] font-bold text-center bg-indigo-700 text-white transition-colors';
+            }
+        };
+
+        window.toggleMonthlyCumul = () => {
+            const body = document.getElementById('monthly-cumul-body');
+            const arrow = document.getElementById('monthly-cumul-arrow');
+            if (body.classList.contains('hidden')) {
+                body.classList.remove('hidden');
+                arrow.style.transform = 'rotate(180deg)';
+            } else {
+                body.classList.add('hidden');
+                arrow.style.transform = 'rotate(0deg)';
+            }
+        };
+
+        window.showColumnGuide = (event, type) => {
+            const guide = document.getElementById('column-guide-box'); if (!guide) return;
+            const PAYMENT_INPUT_GUIDE = '자동완성기능("카"입력후 TAB키 "카드"가 자동입력됨, 현금->현, 계좌->계, 채널->채 )';
+            const AUTO_INPUT_GUIDE = '안내: 호텔타임->"호텔타",호텔나우->"호텔나",나머지 채널은 "첫글자"입력후 TAB키를 누르면 자동완성 되면서 이름칸으로 넘어갑니다.';
+            guide.textContent = type === 'payment' ? PAYMENT_INPUT_GUIDE : AUTO_INPUT_GUIDE; guide.style.setProperty('--guide-color', '#2563eb');
+            const rect = event.target.getBoundingClientRect(); guide.style.display = 'block'; guide.style.left = `${rect.left}px`; guide.style.top = `${window.scrollY + rect.top - guide.offsetHeight - 10}px`;
+        };
+
+        window.showWarningGuide = (el, text) => {
+            const guide = document.getElementById('column-guide-box'); if (!guide) return;
+            guide.textContent = text; guide.style.setProperty('--guide-color', '#dc2626');
+            const rect = el.getBoundingClientRect(); guide.style.display = 'block'; guide.style.left = `${rect.left}px`; guide.style.top = `${window.scrollY + rect.top - guide.offsetHeight - 10}px`;
+            setTimeout(() => { if (guide.textContent === text) window.hideColumnGuide(); }, 2500);
+        };
+
+        window.hideColumnGuide = () => { const guide = document.getElementById('column-guide-box'); if (guide) guide.style.display = 'none'; };
+
+        window.moveToNextRow = (input) => {
+            const type = input.dataset.type;
+            const row  = parseInt(input.dataset.row);
+            const col  = input.dataset.col;
+            if (!type || isNaN(row) || !col) return;
+            const next = document.querySelector(`input[data-type="${type}"][data-row="${row + 1}"][data-col="${col}"]`);
+            if (next) { next.focus(); next.select(); }
+        };
+
+        window.validateAndNavigate = (input, sourceArray, event, updateFn) => {
+            const isTab = event.key === 'Tab'; const isEnter = event.key === 'Enter';
+            if ((isTab || isEnter) && !event.shiftKey) {
+                const val = input.value.trim(); if (val === '') return;
+                const matches = sourceArray.filter(item => item.toLowerCase().startsWith(val.toLowerCase()));
+                if (matches.length === 1) {
+                    input.value = matches[0]; if (updateFn) updateFn(matches[0]);
+                    if (isEnter) { event.preventDefault(); window.moveToNextRow(input); }
+                } else if (matches.length > 1) {
+                    const exactMatch = matches.find(m => m === val);
+                    if (exactMatch) { if (isEnter) { event.preventDefault(); window.moveToNextRow(input); } return; }
+                    event.preventDefault(); window.showWarningGuide(input, '중복 항목입니다. 더 정확히 입력해주세요.'); const originalBg = input.style.backgroundColor; input.style.backgroundColor = '#fee2e2'; setTimeout(() => input.style.backgroundColor = originalBg, 500);
+                } else {
+                    if (!sourceArray.includes(val)) { event.preventDefault(); window.showWarningGuide(input, '등록된 항목이 아닙니다.'); const originalBg = input.style.backgroundColor; input.style.backgroundColor = '#fee2e2'; setTimeout(() => input.style.backgroundColor = originalBg, 500); setTimeout(() => input.focus(), 0); }
+                }
+            }
+        };
+
+        window.handleInlineAutoComplete = (input, sourceArray, onFinish, event) => {
+            if (event && (event.isComposing || event.inputType === 'deleteContentBackward')) { if (onFinish) onFinish(input.value); return; }
+            const val = input.value; const selectionEnd = input.selectionEnd; if (!val || selectionEnd < val.length || val.length < 1) { if (onFinish) onFinish(val); return; }
+            const prefixMatches = sourceArray.filter(item => item.toLowerCase().startsWith(val.substring(0, 2).toLowerCase()));
+            const canGuide = prefixMatches.length > 1 ? (val.length >= 3) : (val.length >= 1);
+            if (canGuide) {
+                const matches = sourceArray.filter(item => item.toLowerCase().startsWith(val.toLowerCase()));
+                if (matches.length > 0) {
+                    const match = matches[0]; if (match.length > val.length) {
+                        const originalLen = val.length; requestAnimationFrame(() => { if (input.value !== val) return; input.value = match; input.setSelectionRange(originalLen, match.length); if (onFinish) onFinish(match); }); return;
+                    }
+                }
+            }
+            if (onFinish) onFinish(val);
+        };
+
+        const els = {
+            staffName: document.getElementById('staff-name'),
+            datePicker: document.getElementById('date-picker'), currentDateDisplay: document.getElementById('current-date-display'),
+            dormSection: document.getElementById('dorm-section'), hotelSection: document.getElementById('hotel-section'),
+            cashTbody: document.getElementById('cash-tbody'), miscTbody: document.getElementById('misc-tbody'), summaryTbody: document.getElementById('summary-tbody'),
+            monthlySummaryTbody: document.getElementById('monthly-summary-tbody'),
+            grandTotalSales: document.getElementById('grand-total-sales'),
+            cashBalance: document.getElementById('cash-current-balance'), miscTotal: document.getElementById('misc-total'),
+            saveControls: document.getElementById('save-controls'), loadingSpinner: document.getElementById('loading-spinner'),
+            connectionBadge: null,
+            logoWrapper: document.getElementById('logo-wrapper')
+        };
+
+        async function initAuth() {
+            if (typeof __initial_auth_token !== 'undefined' && __initial_auth_token) { try { await signInWithCustomToken(auth, __initial_auth_token); } catch (e) { await signInAnonymously(auth); } } 
+            else { await signInAnonymously(auth); }
+        }
+
+        function initApp() {
+            initAuth();
+            onAuthStateChanged(auth, (user) => { 
+                state.user = user; 
+                if (user) { 
+                    if (els.connectionBadge) {
+                        els.connectionBadge.className = "px-2 py-0.5 bg-green-500 text-white text-[9px] md:text-[10px] rounded-full flex items-center gap-1 font-medium shadow-sm transition-all";
+                        els.connectionBadge.innerHTML = '<i data-lucide="wifi" width="10" height="10"></i>데이터서버 연결중';
+                        lucide.createIcons();
+                    }
+                    if (els.logoWrapper) {
+                        els.logoWrapper.classList.remove('off');
+                        els.logoWrapper.classList.add('on');
+                    }
+                    subscribeToLogs();
+                    subscribeFeedbacks();
+                    loadDataForDate(state.date);
+                } else {
+                    if (els.connectionBadge) {
+                        els.connectionBadge.className = "px-2 py-0.5 bg-red-500 text-white text-[9px] md:text-[10px] rounded-full flex items-center gap-1 font-medium shadow-sm transition-all";
+                        els.connectionBadge.innerHTML = '<i data-lucide="wifi-off" width="10" height="10"></i>연결 끊김';
+                        lucide.createIcons();
+                    }
+                    if (els.logoWrapper) {
+                        els.logoWrapper.classList.remove('on');
+                        els.logoWrapper.classList.add('off');
+                    }
+                }
+            });
+            els.datePicker.addEventListener('change', (e) => { state.date = e.target.value; loadDataForDate(state.date); });
+            els.staffName.addEventListener('input', (e) => { state.staffName = e.target.value; window.autoSave(); });
+        }
+
+        function subscribeToLogs() {
+            if (!db) return; const q = collection(db, 'artifacts', appId, 'public', 'data', 'sales_logs');
+            onSnapshot(q, (snapshot) => { const logs = []; snapshot.forEach((doc) => logs.push({ id: doc.id, ...doc.data() })); state.allLogs = logs; updateStats(); });
+        }
+
+        function subscribeFeedbacks() {
+            if (!db) return;
+            const q = query(collection(db, 'artifacts', appId, 'public', 'data', 'feedbacks'), orderBy('createdAt', 'desc'));
+            onSnapshot(q, (snapshot) => {
+                _fbList = [];
+                snapshot.forEach(d => _fbList.push({ id: d.id, ...d.data() }));
+                const badgeEl = document.getElementById('fb-unread-badge');
+                const devBadgeEl = document.getElementById('fb-dev-badge');
+                if (!badgeEl) return;
+                const userCount = _fbList.filter(f => f.status === '접수' && f.author !== '개발자').length;
+                const devLastSeen = localStorage.getItem('fb-dev-last-seen') || '1970-01-01';
+                const devCount = _fbList.filter(f => f.status === '접수' && f.author === '개발자' && f.createdAt > devLastSeen).length;
+                if (userCount > 0) { badgeEl.textContent = userCount; badgeEl.classList.remove('hidden'); }
+                else { badgeEl.classList.add('hidden'); }
+                if (devBadgeEl) {
+                    if (devCount > 0) { devBadgeEl.textContent = devCount; devBadgeEl.classList.remove('hidden'); }
+                    else { devBadgeEl.classList.add('hidden'); }
+                }
+            });
+        }
+
+        let currentDateUnsub = null;
+        async function loadDataForDate(dateStr) {
+            if (!db) return;
+            if (currentDateUnsub) { currentDateUnsub(); currentDateUnsub = null; }
+            els.loadingSpinner.classList.remove('hidden');
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sales_logs', dateStr);
+            try {
+                const docSnap = await getDoc(docRef);
+                if (docSnap.exists()) {
+                    const data = docSnap.data(); state.dormData = data.dormData || []; state.hotelData = data.hotelData || []; state.miscItems = data.miscItems || []; state.channels = data.channels || [...DEFAULT_CHANNELS];
+                    state.cashRegister = Array.isArray(data.cashRegister) ? data.cashRegister : []; state.staffName = data.staffName || ''; state.approvals = data.approvals || { manager: null, ceo: null };
+                } else {
+                    state.dormData = DORM_ROOM_OPTIONS.map(r => ({ roomNumber: r, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '' }));
+                    state.hotelData = HOTEL_ROOM_OPTIONS.map(r => ({ roomNumber: r, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '' }));
+                    state.miscItems = []; state.cashRegister = []; state.staffName = ''; state.approvals = { manager: null, ceo: null };
+                }
+            } catch (err) { console.error(err); } finally { els.loadingSpinner.classList.add('hidden'); renderAll(); }
+            currentDateUnsub = onSnapshot(docRef, (snap) => {
+                if (state.isSaving) return;
+                const active = document.activeElement;
+                const isEditing = active && active.tagName === 'INPUT' && active.closest('#dorm-section, #hotel-section, #misc-section, #cash-section');
+                if (isEditing) return;
+                if (!snap.exists()) return;
+                const data = snap.data();
+                state.dormData = data.dormData || state.dormData;
+                state.hotelData = data.hotelData || state.hotelData;
+                state.miscItems = data.miscItems || state.miscItems;
+                state.cashRegister = Array.isArray(data.cashRegister) ? data.cashRegister : state.cashRegister;
+                state.staffName = data.staffName ?? state.staffName;
+                state.approvals = data.approvals || state.approvals;
+                renderAll(); updateStats();
+            });
+        }
+
+        function renderAll() {
+            updateDateDisplay(); els.staffName.value = state.staffName;
+            renderRoomTable('DORMITORY', 'dorm', state.dormData, DORM_ROOM_OPTIONS, 'bg-red-100', els.dormSection);
+            renderRoomTable('HOTEL', 'hotel', state.hotelData, HOTEL_ROOM_OPTIONS, 'bg-blue-100', els.hotelSection);
+            renderCashTable(); renderMiscTable(); renderChannelManager(); updateStats(); lucide.createIcons();
+        }
+
+        function renderRoomTable(title, type, data, options, headerColorClass, container) {
+            const isStayRow = r => r._autoStay || r.channel === '연박';
+            const soldCount = data.filter(r => (r.name || r.channel || r.price > 0) && !isStayRow(r)).length;
+            const stayCount = data.filter(r => isStayRow(r)).length;
+            const unsoldCount = options.length - soldCount - stayCount;
+            let html = `<div class="relative flex items-center justify-center p-2 ${headerColorClass} border-b border-black h-10">
+                <div class="absolute left-2 flex items-center gap-1">
+                    <span class="px-2 py-0.5 rounded-full bg-indigo-600 text-white text-[9px] md:text-[10px] shadow-sm">판매 ${soldCount}</span>
+                    ${stayCount > 0 ? `<span class="px-2 py-0.5 rounded-full bg-teal-600 text-white text-[9px] md:text-[10px] shadow-sm">연박 ${stayCount}</span>` : ''}
+                    <span class="px-2 py-0.5 rounded-full bg-red-500 text-white text-[9px] md:text-[10px] shadow-sm">미판매 ${unsoldCount}</span>
+                </div>
+                <span class="font-extrabold text-sm md:text-base text-gray-900 tracking-tight uppercase">${title}</span>
+            </div>
+            <div class="table-container !rounded-none">
+                <table class="main-table w-full text-center text-xs">
+                    <colgroup>
+                        <col style="width: 35px;">
+                        <col style="width: 65px;">
+                        <col style="width: 140px;">
+                        <col style="width: 35px;">
+                        <col style="width: 35px;">
+                        <col style="width: 75px;">
+                        <col style="width: 160px;">
+                    </colgroup>
+                    <thead>
+                        <tr class="bg-gray-100 border-b border-black font-bold">
+                            <th class="p-1 border-r border-gray-300 sticky top-0 bg-gray-100 z-10 shadow-[0_1px_0_0_black]">R/N</th>
+                            <th class="p-1 border-r border-gray-300 sticky top-0 bg-gray-100 z-10 shadow-[0_1px_0_0_black]">예약 채널</th>
+                            <th class="p-1 border-r border-gray-300 sticky top-0 bg-gray-100 z-10 shadow-[0_1px_0_0_black]">이름</th>
+                            <th class="p-1 border-r border-gray-300 sticky top-0 bg-gray-100 z-10 shadow-[0_1px_0_0_black]">박수</th>
+                            <th class="p-1 border-r border-gray-300 sticky top-0 bg-gray-100 z-10 shadow-[0_1px_0_0_black]">결제</th>
+                            <th class="p-1 border-r border-gray-300 sticky top-0 bg-gray-100 z-10 shadow-[0_1px_0_0_black]">금액</th>
+                            <th class="p-1 sticky top-0 bg-gray-100 z-10 shadow-[0_1px_0_0_black]">비고</th>
+                        </tr>
+                    </thead>
+                    <tbody>`;
+            data.forEach((r, i) => {
+                const borderClass = "border-dotted-custom";
+                const isAuto = r._autoStay === true || r.channel === '연박';
+                const isEmpty = !r.name && !r.channel && !(r.price > 0);
+                const isCopiedSource = _clipboard && _clipboard.type === type && _clipboard.roomNumber === r.roomNumber;
+                const roomCellBg = isCopiedSource ? 'bg-blue-200 text-blue-800' : isAuto ? 'bg-teal-100 text-teal-800' : (_clipboard && isEmpty) ? 'bg-green-100 text-green-700 cursor-pointer' : 'bg-gray-50';
+                const rowBg = isCopiedSource ? 'row-copied' : isAuto ? 'bg-teal-50/50' : (_clipboard && isEmpty) ? 'row-paste-ready' : '';
+                const nameBg = isAuto ? 'bg-teal-50' : (r.name ? 'bg-green-50' : '');
+                const roomCellCursor = (!isEmpty || _clipboard) ? 'cursor-pointer select-none' : 'select-none';
+                html += `<tr class="${rowBg}" onfocusin="this.classList.add('focused-row')" onfocusout="this.classList.remove('focused-row')">
+                    <td class="p-1 font-bold ${roomCellBg} border-r border-gray-300 text-center ${borderClass} ${roomCellCursor}" onmousedown="window.handleRoomCellDown(${i},'${type}',event)" onmouseup="window.handleRoomCellUp()" onmouseleave="window.handleRoomCellUp()" ondblclick="window.clearRow(${i},'${type}')" ontouchstart="window.handleRoomCellDown(${i},'${type}',event)" ontouchend="window.handleRoomCellUp()" ontouchcancel="window.handleRoomCellUp()">${r.roomNumber}</td>
+                    <td class="p-0 border-r border-gray-200 ${borderClass}"><input type="text" data-type="${type}" data-row="${i}" data-col="channel" class="w-full p-1 text-center bg-transparent border-none outline-none ${isAuto ? 'text-teal-700 font-bold' : ''}" value="${r.channel||''}" onmouseenter="window.showColumnGuide(event, 'channel')" onmouseleave="window.hideColumnGuide()" onkeydown="window.validateAndNavigate(this, window.state.channels, event, (v) => updateRoom(${i}, '${type}', 'channel', v))" oninput="window.handleInlineAutoComplete(this, window.state.channels, (v) => updateRoom(${i}, '${type}', 'channel', v), event)"></td>
+                    <td class="p-0 border-r border-gray-200 ${borderClass}"><input type="text" data-type="${type}" data-row="${i}" data-col="name" class="w-full p-1 text-center bg-transparent border-none outline-none ${nameBg}" value="${r.name||''}" onkeydown="if(event.key==='Enter'){event.preventDefault();window.moveToNextRow(this);}" oninput="updateRoom(${i}, '${type}', 'name', this.value)"></td>
+                    <td class="p-0 border-r border-gray-200 ${borderClass}"><input type="text" data-type="${type}" data-row="${i}" data-col="nights" class="w-full p-1 text-center bg-transparent border-none outline-none ${isAuto ? 'text-teal-600 font-medium' : ''}" value="${r.nights||''}" onkeydown="if(event.key==='Enter'){event.preventDefault();window.moveToNextRow(this);}" oninput="updateRoom(${i}, '${type}', 'nights', this.value)"></td>
+                    <td class="p-0 border-r border-gray-200 ${borderClass}"><input type="text" data-type="${type}" data-row="${i}" data-col="payment" class="w-full p-1 text-center bg-transparent border-none outline-none" value="${r.payment||''}" onmouseenter="window.showColumnGuide(event, 'payment')" onmouseleave="window.hideColumnGuide()" onkeydown="window.validateAndNavigate(this, window.PAYMENTS, event, (v) => updateRoom(${i}, '${type}', 'payment', v))" oninput="window.handleInlineAutoComplete(this, window.PAYMENTS, (v) => updateRoom(${i}, '${type}', 'payment', v), event)"></td>
+                    <td class="p-0 border-r border-gray-200 ${borderClass}"><input type="text" data-type="${type}" data-row="${i}" data-col="price" class="w-full p-1 text-right bg-transparent border-none outline-none font-medium pr-2" value="${fmt(r.price)}" onkeydown="if(event.key==='Enter'){event.preventDefault();updateRoom(${i},'${type}','price',this.value);window.moveToNextRow(this);}" oninput="formatPriceInput(this, ${i}, '${type}')" onblur="updateRoom(${i}, '${type}', 'price', this.value)"></td>
+                    <td class="p-0 ${borderClass}"><input type="text" data-type="${type}" data-row="${i}" data-col="remarks" class="w-full p-1 text-left bg-transparent border-none outline-none pl-2 ${isAuto ? 'text-teal-600 text-[11px]' : ''}" value="${r.remarks||''}" onkeydown="if(event.key==='Enter'){event.preventDefault();window.moveToNextRow(this);}" oninput="updateRoom(${i}, '${type}', 'remarks', this.value)"></td>
+                </tr>`;
+            });
+            html += `</tbody></table></div>`; container.innerHTML = html;
+        }
+
+        function renderCashTable() { els.cashTbody.innerHTML = state.cashRegister.map((r, i) => `<tr class="border-b border-gray-200"><td class="p-0 border-r border-gray-200"><input type="text" class="w-full p-1.5 outline-none" value="${r.desc||''}" onchange="window.updateCash(${i}, 'desc', this.value)"></td><td class="p-0 border-r border-gray-200"><input type="text" class="w-full p-1.5 text-right text-blue-600 font-bold outline-none" value="${fmt(r.deposit)}" oninput="window.formatCashInput(this, ${i}, 'deposit')" onblur="window.updateCash(${i}, 'deposit', this.value)"></td><td class="p-0 border-r border-gray-200"><input type="text" class="w-full p-1.5 text-right text-red-600 font-bold outline-none" value="${fmt(r.withdraw)}" oninput="window.formatCashInput(this, ${i}, 'withdraw')" onblur="window.updateCash(${i}, 'withdraw', this.value)"></td><td class="p-1 text-center"><button onclick="window.removeCashRegisterRow(${i})" class="text-red-500 p-1"><i data-lucide=\"x-circle\" width="14" height="14"></i></button></td></tr>`).join(''); }
+        
+        function renderMiscTable() { 
+            els.miscTbody.innerHTML = state.miscItems.map((m, i) => `<tr class="border-b border-gray-200">
+                <td class="p-0 border-r border-gray-200"><input type="text" class="w-full p-1.5 outline-none" value="${m.item||''}" oninput="window.updateMisc(${i}, 'item', this.value)"></td>
+                <td class="p-0 border-r border-gray-200"><input type="text" class="w-full p-1.5 text-center outline-none" value="${m.payment||''}" onmouseenter="window.showColumnGuide(event, 'payment')" onmouseleave="window.hideColumnGuide()" onkeydown="window.validateAndNavigate(this, window.PAYMENTS, event, (v) => window.updateMisc(${i}, 'payment', v))" oninput="window.handleInlineAutoComplete(this, window.PAYMENTS, (v) => window.updateMisc(${i}, 'payment', v), event)"></td>
+                <td class="p-0 border-r border-gray-200"><input type="text" class="w-full p-1.5 text-right font-bold outline-none pr-2" value="${fmt(m.price)}" oninput="window.formatMiscPriceInput(this, ${i})" onblur="window.updateMisc(${i}, 'price', this.value)"></td>
+                <td class="p-1 text-center"><button onclick="window.removeMiscRow(${i})" class="text-red-500 p-1"><i data-lucide=\"x-circle\" width="14" height="14"></i></button></td>
+            </tr>`).join(''); 
+        }
+
+        function renderChannelStats(container, title, stats, totalCount, totalAmount, bgClass, sectionKey, channelList = state.channels) {
+            // Collect and sort data
+            const items = [];
+            
+            // Use the provided channelList (defaults to state.channels) but also ensure we capture any channels in stats that might not be in the list
+            const allChannels = new Set([...channelList, ...Object.keys(stats)]);
+            
+            allChannels.forEach(ch => { 
+                const d = stats[ch]; 
+                if (d && d.count > 0) items.push({ channel: ch, ...d });
+            });
+            // Sort by amount (descending)
+            items.sort((a, b) => b.amount - a.amount);
+
+            let html = `<div><table class="w-full text-xs table-fixed"><thead><tr class="bg-gray-50 border-b border-gray-200"><th class="p-2 text-left" style="width:35%">채널</th><th class="p-2 text-center">건수</th><th class="p-2 text-center">점유율</th><th class="p-2 text-right">금액</th></tr></thead><tbody>`;
+
+            items.forEach(item => {
+                const share = totalCount > 0 ? ((item.count / totalCount) * 100).toFixed(1) : 0;
+                html += `<tr class="border-b border-gray-200"><td class="p-2 max-w-0"><div class="truncate" title="${item.channel}">${item.channel}</div></td><td class="p-2 text-center">${item.count}</td><td class="p-2 text-center text-gray-600">${share}%</td><td class="p-2 text-right">${fmtDisplay(item.amount)}</td></tr>`;
+            });
+            
+            html += `<tr class="bg-yellow-50 font-bold"><td class="p-2">합계</td><td class="p-2 text-center">${totalCount}</td><td class="p-2 text-center">100%</td><td class="p-2 text-right">${fmtDisplay(totalAmount)}</td></tr></tbody></table></div>`; 
+            container.innerHTML = html;
+        }
+
+        function renderMonthlyChannelStats(container, title, stats, totalAmount, bgClass) {
+            const items = [];
+            const allChannels = new Set([...state.channels, ...Object.keys(stats)]);
+            
+            allChannels.forEach(ch => { 
+                const d = stats[ch]; 
+                if (d && (d.count > 0 || d.amount !== 0)) items.push({ channel: ch, ...d });
+            });
+            
+            // Sort by Amount (descending) for monthly stats
+            items.sort((a, b) => b.amount - a.amount);
+
+            let html = `<div class="bg-gray-800 text-white p-2 text-center font-bold text-xs flex justify-center items-center px-4 ${bgClass} !text-gray-900 border-b border-black"><span>${title}</span></div><div><table class="w-full text-xs"><thead><tr class="bg-gray-50 border-b border-gray-200"><th class="p-2 text-left">채널</th><th class="p-2 text-center">점유율(매출)</th><th class="p-2 text-right">금액</th></tr></thead><tbody>`;
+            
+            items.forEach(item => {
+                const share = totalAmount > 0 ? ((item.amount / totalAmount) * 100).toFixed(1) : 0;
+                html += `<tr class="border-b border-gray-200"><td class="p-2">${item.channel}</td><td class="p-2 text-center text-gray-600">${share}%</td><td class="p-2 text-right">${fmtDisplay(item.amount)}</td></tr>`; 
+            });
+            
+            html += `<tr class="bg-yellow-50 font-bold"><td class="p-2">합계</td><td class="p-2 text-center">100%</td><td class="p-2 text-right">${fmtDisplay(totalAmount)}</td></tr></tbody></table></div>`; 
+            container.innerHTML = html;
+        }
+
+        function renderChannelStatsUnified(container, stats, totalCount, totalAmount) {
+            const items = [];
+            const allChannels = new Set([...state.channels, ...Object.keys(stats)]);
+            allChannels.forEach(ch => {
+                const d = stats[ch];
+                if (d && d.count > 0) items.push({ channel: ch, ...d });
+            });
+            items.sort((a, b) => b.amount - a.amount);
+
+            if (items.length === 0) {
+                container.innerHTML = '<div class="p-4 text-center text-gray-400 text-xs">데이터 없음</div>';
+                return;
+            }
+
+            let html = `<div class="overflow-x-auto"><table class="w-full text-xs">
+                <thead><tr class="bg-gray-50 border-b border-gray-200 text-[10px]">
+                    <th class="p-1.5 text-left">채널</th>
+                    <th class="p-1.5 text-center">건수</th>
+                    <th class="p-1.5 text-center text-gray-500">점유율(건)</th>
+                    <th class="p-1.5 text-right">매출</th>
+                    <th class="p-1.5 text-center text-gray-500">점유율(매출)</th>
+                </tr></thead><tbody>`;
+
+            items.forEach(item => {
+                const sc = totalCount  > 0 ? ((item.count  / totalCount)  * 100).toFixed(1) : '0.0';
+                const sa = totalAmount > 0 ? ((item.amount / totalAmount) * 100).toFixed(1) : '0.0';
+                html += `<tr class="border-b border-gray-200">
+                    <td class="p-1.5 font-medium">${item.channel}</td>
+                    <td class="p-1.5 text-center">${item.count}</td>
+                    <td class="p-1.5 text-center text-gray-400 text-[10px]">${sc}%</td>
+                    <td class="p-1.5 text-right">${fmtDisplay(item.amount)}</td>
+                    <td class="p-1.5 text-center text-gray-400 text-[10px]">${sa}%</td>
+                </tr>`;
+            });
+
+            html += `<tr class="bg-yellow-50 font-bold border-t-2 border-black">
+                <td class="p-1.5">합계</td>
+                <td class="p-1.5 text-center">${totalCount}</td>
+                <td class="p-1.5 text-center">100%</td>
+                <td class="p-1.5 text-right">${fmtDisplay(totalAmount)}</td>
+                <td class="p-1.5 text-center">100%</td>
+            </tr></tbody></table></div>`;
+
+            container.innerHTML = html;
+        }
+
+        function renderChannelManager() {
+            document.getElementById('channel-list-container').innerHTML = state.channels.map((ch, idx) => `<div class="flex items-center gap-1 bg-white border border-gray-300 rounded-full px-2 py-0.5 text-[10px]"><span class="text-gray-700 font-medium">${ch}</span><button onclick="window.removeChannel(idx)" class="text-gray-400 hover:text-red-500 font-bold leading-none">&times;</button></div>`).join('');
+        }
+
+        function updateStats() {
+            const matrix = { hotel: { 계좌:0,카드:0,현금:0,채널:0 }, dorm: { 계좌:0,카드:0,현금:0,채널:0 }, misc: { 계좌:0,카드:0,현금:0,채널:0 } };
+            const sumUp = (list, type) => { let total = 0; list.forEach(r => { const p = Number(r.price) || 0; if (p !== 0) { const key = ['계좌','카드','현금'].includes(r.payment) ? r.payment : '채널'; matrix[type][key] += p; } total += p; }); return total; };
+            const tD = sumUp(state.dormData, 'dorm'); const tH = sumUp(state.hotelData, 'hotel'); const tM = sumUp(state.miscItems, 'misc');
+            const calcChannels = (list) => { const s = {}; let c = 0, a = 0; list.forEach(r => { if (r.name && r.channel) { if (!s[r.channel]) s[r.channel] = { count: 0, amount: 0 }; s[r.channel].count++; s[r.channel].amount += (Number(r.price) || 0); c++; a += (Number(r.price) || 0); } }); return { stats: s, count: c, amount: a }; };
+            const dormCh  = calcChannels(state.dormData);
+            const hotelCh = calcChannels(state.hotelData);
+            renderChannelStats(document.getElementById('dorm-channel-stats'),  "도미토리 채널별 현황", dormCh.stats,  dormCh.count,  dormCh.amount,  "bg-red-100",  "dormStats");
+            renderChannelStats(document.getElementById('hotel-channel-stats'), "호텔 채널별 현황",    hotelCh.stats, hotelCh.count, hotelCh.amount, "bg-blue-100", "hotelStats");
+
+            // 모달 일별 탭 — 도미+호텔 통합 집계
+            const combinedStats = {};
+            [dormCh.stats, hotelCh.stats].forEach(src => {
+                Object.entries(src).forEach(([ch, d]) => {
+                    if (!combinedStats[ch]) combinedStats[ch] = { count: 0, amount: 0 };
+                    combinedStats[ch].count  += d.count;
+                    combinedStats[ch].amount += d.amount;
+                });
+            });
+            const dailyContainer = document.getElementById('monthly-channel-daily-content');
+            if (dailyContainer) renderChannelStatsUnified(dailyContainer, combinedStats, dormCh.count + hotelCh.count, dormCh.amount + hotelCh.amount);
+            
+            const curMonth = state.date.slice(0, 7); const monthlyTotals = {};
+            
+            // Variables for Monthly Channel Stats
+            const mStats = {};
+            let mTotalCount = 0;
+            let mTotalAmount = 0;
+            
+            const addToMStats = (list) => {
+                if (!list) return;
+                list.forEach(r => {
+                    if (r.name && r.channel) {
+                        if (!mStats[r.channel]) mStats[r.channel] = { count: 0, amount: 0 };
+                        mStats[r.channel].count++;
+                        mStats[r.channel].amount += (Number(r.price) || 0);
+                        mTotalCount++;
+                        mTotalAmount += (Number(r.price) || 0);
+                    }
+                });
+            };
+
+            // Helper for Misc Items in Monthly Stats
+            const addToMStatsMisc = (list) => {
+                if (!list) return;
+                list.forEach(m => {
+                    const price = Number(m.price) || 0;
+                    if (m.item || price !== 0) {
+                        const ch = '기타매출';
+                        if (!mStats[ch]) mStats[ch] = { count: 0, amount: 0 };
+                        mStats[ch].count++;
+                        mStats[ch].amount += price;
+                        mTotalCount++;
+                        mTotalAmount += price;
+                    }
+                });
+            };
+
+            state.allLogs.forEach(l => { 
+                const logMonth = l.id.slice(0, 7); 
+                const hs = (l.hotelData||[]).reduce((s,r)=>s+(r.price||0),0); 
+                const ds = (l.dormData||[]).reduce((s,r)=>s+(r.price||0),0); 
+                const ms = (l.miscItems||[]).reduce((s,r)=>s+(r.price||0),0); 
+                if (!monthlyTotals[logMonth]) monthlyTotals[logMonth] = { h: 0, d: 0, m: 0 }; 
+                monthlyTotals[logMonth].h += hs; monthlyTotals[logMonth].d += ds; monthlyTotals[logMonth].m += ms; 
+                
+                // Aggregate for Monthly Channel Stats if matches current month
+                if (logMonth === curMonth) {
+                    addToMStats(l.dormData);
+                    addToMStats(l.hotelData);
+                    addToMStatsMisc(l.miscItems);
+                }
+            });
+
+            if (!monthlyTotals[curMonth]) monthlyTotals[curMonth] = { h: 0, d: 0, m: 0 }; 
+            
+            // If current date is not in logs (or we want to prioritize current editing state if not saved), add to monthly totals
+            // Using same logic as existing code for consistency
+            if (!state.allLogs.some(log => log.id === state.date)) { 
+                monthlyTotals[curMonth].h += tH; monthlyTotals[curMonth].d += tD; monthlyTotals[curMonth].m += tM; 
+                if (state.date.startsWith(curMonth)) {
+                    addToMStats(state.dormData);
+                    addToMStats(state.hotelData);
+                    addToMStatsMisc(state.miscItems);
+                }
+            }
+
+            els.grandTotalSales.textContent = fmtDisplay(tH + tD + tM);
+            
+            const renderRow = (label, m, day) => `<tr class="border-b border-gray-200"><td>${label}</td><td>${fmtDisplay(m.계좌)}</td><td>${fmtDisplay(m.카드)}</td><td>${fmtDisplay(m.현금)}</td><td>${fmtDisplay(m.채널)}</td><td class="bg-orange-50 font-bold">${fmtDisplay(day)}</td></tr>`;
+            
+            const totalAccounts = matrix.hotel.계좌 + matrix.dorm.계좌 + matrix.misc.계좌;
+            const totalCards = matrix.hotel.카드 + matrix.dorm.카드 + matrix.misc.카드;
+            const totalCash = matrix.hotel.현금 + matrix.dorm.현금 + matrix.misc.현금;
+            const totalChannel = matrix.hotel.채널 + matrix.dorm.채널 + matrix.misc.채널;
+            const grandTotalDay = tH + tD + tM;
+
+            document.getElementById('summary-tbody').innerHTML = 
+                renderRow('호텔', matrix.hotel, tH) + 
+                renderRow('도미', matrix.dorm, tD) + 
+                renderRow('기타', matrix.misc, tM) +
+                `<tr class="bg-gray-100 border-t-2 border-black font-bold">
+                    <td class="p-1">합계</td>
+                    <td class="p-1">${fmtDisplay(totalAccounts)}</td>
+                    <td class="p-1">${fmtDisplay(totalCards)}</td>
+                    <td class="p-1">${fmtDisplay(totalCash)}</td>
+                    <td class="p-1">${fmtDisplay(totalChannel)}</td>
+                    <td class="p-1 bg-orange-100">${fmtDisplay(grandTotalDay)}</td>
+                </tr>`;
+
+            document.getElementById('monthly-summary-tbody').innerHTML = Object.keys(monthlyTotals).sort().reverse().map(m => `<tr class="border-b border-gray-200 hover:bg-gray-50"><td class="p-2 font-bold">${m}</td><td class="p-2 text-right">${fmtDisplay(monthlyTotals[m].h)}</td><td class="p-2 text-right">${fmtDisplay(monthlyTotals[m].d)}</td><td class="p-2 text-right">${fmtDisplay(monthlyTotals[m].m)}</td><td class="p-2 text-right font-bold bg-indigo-50">${fmtDisplay(monthlyTotals[m].h+monthlyTotals[m].d+monthlyTotals[m].m)}</td></tr>`).join('');
+            
+            // 월별 채널 현황 렌더링 (5컬럼 통합 함수 사용)
+            const monthlyContainer = document.getElementById('monthly-channel-stats-content');
+            if (monthlyContainer) renderChannelStatsUnified(monthlyContainer, mStats, mTotalCount, mTotalAmount);
+
+            let cb = 0; state.cashRegister.forEach(r => cb += ((Number(r.deposit)||0)-(Number(r.withdraw)||0))); document.getElementById('cash-current-balance').textContent = fmtDisplay(cb); document.getElementById('misc-total').textContent = fmtDisplay(tM);
+
+            // === 월누적 + 전월 동기 대비 계산 ===
+            const curDay = parseInt(state.date.slice(8, 10));
+            const curYM = state.date.slice(0, 7);
+            // 전월 계산
+            const curDateObj = new Date(state.date);
+            const prevMonthDate = new Date(curDateObj.getFullYear(), curDateObj.getMonth() - 1, 1);
+            const prevYM = prevMonthDate.toISOString().slice(0, 7);
+
+            const mCumul = { hotel: {계좌:0,카드:0,현금:0,채널:0}, dorm: {계좌:0,카드:0,현금:0,채널:0}, misc: {계좌:0,카드:0,현금:0,채널:0} };
+            const pCumul = { hotel: {계좌:0,카드:0,현금:0,채널:0}, dorm: {계좌:0,카드:0,현금:0,채널:0}, misc: {계좌:0,카드:0,현금:0,채널:0} };
+
+            const accumPayments = (target, type, list) => {
+                if (!list) return;
+                list.forEach(r => {
+                    const p = Number(r.price) || 0;
+                    if (p !== 0) {
+                        const key = ['계좌','카드','현금'].includes(r.payment) ? r.payment : '채널';
+                        target[type][key] += p;
+                    }
+                });
+            };
+            const accumMiscPayments = (target, list) => {
+                if (!list) return;
+                list.forEach(m => {
+                    const p = Number(m.price) || 0;
+                    if (p !== 0) {
+                        const key = ['계좌','카드','현금'].includes(m.payment) ? m.payment : '채널';
+                        target.misc[key] += p;
+                    }
+                });
+            };
+
+            state.allLogs.forEach(l => {
+                const logYM = l.id.slice(0, 7);
+                const logDay = parseInt(l.id.slice(8, 10));
+                if (logYM === curYM && logDay <= curDay) {
+                    accumPayments(mCumul, 'hotel', l.hotelData);
+                    accumPayments(mCumul, 'dorm', l.dormData);
+                    accumMiscPayments(mCumul, l.miscItems);
+                }
+                if (logYM === prevYM && logDay <= curDay) {
+                    accumPayments(pCumul, 'hotel', l.hotelData);
+                    accumPayments(pCumul, 'dorm', l.dormData);
+                    accumMiscPayments(pCumul, l.miscItems);
+                }
+            });
+
+            // 현재 편집중인 날짜가 allLogs에 없으면 현재 데이터 추가
+            if (!state.allLogs.some(log => log.id === state.date) && state.date.startsWith(curYM)) {
+                ['계좌','카드','현금','채널'].forEach(pay => {
+                    mCumul.hotel[pay] += matrix.hotel[pay] || 0;
+                    mCumul.dorm[pay] += matrix.dorm[pay] || 0;
+                    mCumul.misc[pay] += matrix.misc[pay] || 0;
+                });
+            }
+
+            const mCumulRow = (label, cur) => {
+                const rowTotal = cur.계좌 + cur.카드 + cur.현금 + cur.채널;
+                return `<tr class="border-b border-gray-200 text-[12px]"><td class="p-1 font-medium">${label}</td><td class="p-1">${fmtDisplay(cur.계좌)}</td><td class="p-1">${fmtDisplay(cur.카드)}</td><td class="p-1">${fmtDisplay(cur.현금)}</td><td class="p-1">${fmtDisplay(cur.채널)}</td><td class="p-1 bg-indigo-50 font-bold">${fmtDisplay(rowTotal)}</td></tr>`;
+            };
+
+            const mGrandAcct = mCumul.hotel.계좌 + mCumul.dorm.계좌 + mCumul.misc.계좌;
+            const mGrandCard = mCumul.hotel.카드 + mCumul.dorm.카드 + mCumul.misc.카드;
+            const mGrandCash = mCumul.hotel.현금 + mCumul.dorm.현금 + mCumul.misc.현금;
+            const mGrandChannel = mCumul.hotel.채널 + mCumul.dorm.채널 + mCumul.misc.채널;
+            const mGrandTotal = mGrandAcct + mGrandCard + mGrandCash + mGrandChannel;
+
+            document.getElementById('monthly-cumul-tbody').innerHTML =
+                mCumulRow('호텔', mCumul.hotel) +
+                mCumulRow('도미', mCumul.dorm) +
+                mCumulRow('기타', mCumul.misc) +
+                `<tr class="bg-indigo-100 border-t-2 border-black font-bold text-[12px]">
+                    <td class="p-1">합계</td>
+                    <td class="p-1">${fmtDisplay(mGrandAcct)}</td>
+                    <td class="p-1">${fmtDisplay(mGrandCard)}</td>
+                    <td class="p-1">${fmtDisplay(mGrandCash)}</td>
+                    <td class="p-1">${fmtDisplay(mGrandChannel)}</td>
+                    <td class="p-1 bg-indigo-200">${fmtDisplay(mGrandTotal)}</td>
+                </tr>`;
+
+            document.getElementById('monthly-cumul-grand').textContent = fmtDisplay(mGrandTotal);
+            document.getElementById('monthly-cumul-inline').textContent = fmtDisplay(mGrandTotal);
+            document.getElementById('monthly-cumul-label').textContent = `${curYM} 월누적 (${curDay}일차):`;
+            document.getElementById('monthly-cumul-title').textContent = `${curYM} 월누적 매출 (${curDay}일차)`;
+
+            // 전월 동기 대비
+            const pGrandTotal = Object.values(pCumul).reduce((s, t) => s + t.계좌 + t.카드 + t.현금 + t.채널, 0);
+            const diff = mGrandTotal - pGrandTotal;
+            const diffRate = pGrandTotal > 0 ? ((diff / pGrandTotal) * 100).toFixed(1) : (mGrandTotal > 0 ? '100.0' : '0.0');
+            const diffSign = diff > 0 ? '+' : '';
+            const diffColor = diff > 0 ? 'text-green-300' : diff < 0 ? 'text-red-300' : 'text-gray-300';
+            const diffArrow = diff > 0 ? '▲' : diff < 0 ? '▼' : '―';
+
+            const prevMonthName = `${prevMonthDate.getMonth()+1}월`;
+            const pHotelTotal = pCumul.hotel.계좌+pCumul.hotel.카드+pCumul.hotel.현금+pCumul.hotel.채널;
+            const pDormTotal = pCumul.dorm.계좌+pCumul.dorm.카드+pCumul.dorm.현금+pCumul.dorm.채널;
+            const pMiscTotal = pCumul.misc.계좌+pCumul.misc.카드+pCumul.misc.현금+pCumul.misc.채널;
+            const mHotelTotal = mCumul.hotel.계좌+mCumul.hotel.카드+mCumul.hotel.현금+mCumul.hotel.채널;
+            const mDormTotal = mCumul.dorm.계좌+mCumul.dorm.카드+mCumul.dorm.현금+mCumul.dorm.채널;
+            const mMiscTotal = mCumul.misc.계좌+mCumul.misc.카드+mCumul.misc.현금+mCumul.misc.채널;
+
+            const miniDiff = (cur, prev) => {
+                const d = cur - prev;
+                if (d === 0 && cur === 0 && prev === 0) return '<span class="text-gray-400">―</span>';
+                const c = d > 0 ? 'text-green-300' : d < 0 ? 'text-red-300' : 'text-gray-300';
+                const a = d > 0 ? '▲' : d < 0 ? '▼' : '―';
+                const s = d > 0 ? '+' : '';
+                return `<span class="${c}">${a} ${s}${fmtDisplay(d)}</span>`;
+            };
+
+            document.getElementById('monthly-cumul-compare').innerHTML =
+                `<div class="flex justify-between items-center mb-1">
+                    <span class="text-indigo-200">전월(${prevMonthName}) ${curDay}일 동기 대비</span>
+                    <span class="${diffColor} font-bold">${diffArrow} ${diffSign}${fmtDisplay(diff)} (${diffSign}${diffRate}%)</span>
+                </div>
+                <div class="grid grid-cols-4 gap-1 text-[11px] text-center mt-1">
+                    <div class="text-indigo-300">구분</div>
+                    <div class="text-indigo-300">호텔</div>
+                    <div class="text-indigo-300">도미</div>
+                    <div class="text-indigo-300">기타</div>
+                    <div class="text-indigo-300">${prevMonthName}</div>
+                    <div>${fmtDisplay(pHotelTotal)}</div>
+                    <div>${fmtDisplay(pDormTotal)}</div>
+                    <div>${fmtDisplay(pMiscTotal)}</div>
+                    <div class="text-indigo-300">증감</div>
+                    <div>${miniDiff(mHotelTotal, pHotelTotal)}</div>
+                    <div>${miniDiff(mDormTotal, pDormTotal)}</div>
+                    <div>${miniDiff(mMiscTotal, pMiscTotal)}</div>
+                </div>`;
+
+            lucide.createIcons();
+        }
+
+        function updateDateDisplay() { const d = new Date(state.date); const weekdays = ['일', '월', '화', '수', '목', '금', '토']; els.currentDateDisplay.textContent = `${d.getMonth() + 1}월 ${d.getDate()}일 (${weekdays[d.getDay()]})`; }
+        window.updateRoom = (i, t, f, v) => { const l = t === 'dorm' ? state.dormData : state.hotelData; l[i][f] = f === 'price' ? parseNum(v) : v; if (l[i]._autoStay && ['channel','name','price','payment'].includes(f)) { delete l[i]._autoStay; delete l[i]._originDate; } if (l[i]._manuallyCleared && f === 'name' && v && String(v).trim() !== '') delete l[i]._manuallyCleared; updateStats(); window.autoSave(); };
+        window.clearRow = async (i, type) => {
+            const dk = type === 'dorm' ? 'dormData' : 'hotelData';
+            const row = state[dk][i];
+            const roomNumber = row.roomNumber;
+            const wasAutoStay = row._autoStay === true;
+            const originDate = row._originDate || null;
+            const totalNights = parseTotalNights(row.nights);
+            // 현재 행 초기화
+            state[dk][i] = { roomNumber, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '', _manuallyCleared: true };
+            renderAll();
+            window.autoSave();
+
+            if (!db) return;
+
+            // === 연박 체인 전체 정리 ===
+            // Case 1: 첫날(원본 체크인) 삭제 → 이후 모든 연박 자동생성 데이터 삭제
+            // Case 2: 중간/마지막 연박 삭제 → 같은 체인의 이후 데이터만 삭제
+            const isFirstDay = !wasAutoStay && totalNights > 1;
+            const isChainDay = wasAutoStay && originDate;
+
+            if (isFirstDay || isChainDay) {
+                // 첫날 삭제: _originDate가 오늘(state.date)인 미래 데이터 모두 삭제
+                // 중간 삭제: _originDate가 originDate인 미래 데이터 삭제
+                const chainOrigin = isFirstDay ? state.date : originDate;
+                const searchRange = Math.max(totalNights + 1, 10); // 충분한 범위 탐색
+
+                for (let d = 1; d <= searchRange; d++) {
+                    const tds = addDays(state.date, d);
+                    try {
+                        const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sales_logs', tds);
+                        const snap = await getDoc(docRef);
+                        if (!snap.exists()) continue;
+                        const fData = snap.data();
+                        const arr = fData[dk];
+                        if (!arr) continue;
+                        const idx2 = arr.findIndex(r => r.roomNumber === roomNumber);
+                        if (idx2 === -1) continue;
+                        const existing = arr[idx2];
+                        if (existing._autoStay && existing._originDate === chainOrigin) {
+                            // _manuallyCleared 플래그를 설정하여 재생성 방지
+                            arr[idx2] = { roomNumber, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '', _manuallyCleared: true };
+                            await setDoc(docRef, { ...fData, lastUpdated: new Date().toISOString() });
+                        }
+                    } catch (e) { console.error('연박 체인 정리 오류:', e); }
+                }
+
+                // 첫날 삭제 시: 이전 날짜에도 같은 체인 데이터가 있을 수 없으므로 미래만 처리
+                // 중간 삭제 시: 이전 날짜의 연박 데이터도 정리 (원본 날짜까지)
+                if (isChainDay) {
+                    for (let d = 1; d <= searchRange; d++) {
+                        const tds = addDays(state.date, -d);
+                        if (tds < chainOrigin) break; // 원본 날짜 이전은 탐색 불필요
+                        if (tds === chainOrigin) {
+                            // 원본 체크인 날짜는 autoStay가 아니므로 건드리지 않음
+                            // 단, 원본 날짜에서 propagate가 다시 돌아도 _manuallyCleared로 차단됨
+                            break;
+                        }
+                        try {
+                            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sales_logs', tds);
+                            const snap = await getDoc(docRef);
+                            if (!snap.exists()) continue;
+                            const fData = snap.data();
+                            const arr = fData[dk];
+                            if (!arr) continue;
+                            const idx2 = arr.findIndex(r => r.roomNumber === roomNumber);
+                            if (idx2 === -1) continue;
+                            const existing = arr[idx2];
+                            if (existing._autoStay && existing._originDate === chainOrigin) {
+                                arr[idx2] = { roomNumber, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '', _manuallyCleared: true };
+                                await setDoc(docRef, { ...fData, lastUpdated: new Date().toISOString() });
+                            }
+                        } catch (e) { console.error('연박 체인 역방향 정리 오류:', e); }
+                    }
+                }
+            }
+        };
+        window.updateCash = (i, f, v) => { state.cashRegister[i][f] = (f === 'deposit' || f === 'withdraw') ? parseNum(v) : v; updateStats(); window.autoSave(); };
+        window.updateMisc = (i, f, v) => { state.miscItems[i][f] = f === 'price' ? parseNum(v) : v; updateStats(); window.autoSave(); };
+        window.addMiscRow = () => { state.miscItems.push({ item: '', payment: '', price: 0 }); renderAll(); window.autoSave(); };
+        window.removeMiscRow = (i) => { state.miscItems.splice(i, 1); renderAll(); window.autoSave(); };
+        window.addCashRegisterRow = () => { state.cashRegister.push({ desc: '', deposit: 0, withdraw: 0 }); renderAll(); window.autoSave(); };
+        window.removeCashRegisterRow = (i) => { state.cashRegister.splice(i, 1); renderAll(); window.autoSave(); };
+        window.changeDate = (days) => { state.date = addDays(state.date, days); document.getElementById('date-picker').value = state.date; loadDataForDate(state.date); };
+
+        window.shareToKakao = () => {
+            const f = (n) => { if (!n || n === 0) return '0'; return Number(n).toLocaleString(); };
+            const matrix = { hotel:{계좌:0,카드:0,현금:0,채널:0}, dorm:{계좌:0,카드:0,현금:0,채널:0}, misc:{계좌:0,카드:0,현금:0,채널:0} };
+            const sumUp = (list, type) => { let t=0; list.forEach(r => { const p=Number(r.price)||0; if(p!==0){const k=['계좌','카드','현금'].includes(r.payment)?r.payment:'채널'; matrix[type][k]+=p;} t+=p; }); return t; };
+            const tH = sumUp(state.hotelData, 'hotel');
+            const tD = sumUp(state.dormData, 'dorm');
+            const tM = sumUp(state.miscItems, 'misc');
+            const grand = tH + tD + tM;
+            const hCnt = state.hotelData.filter(r => r.name || r.channel || (Number(r.price)||0)>0).length;
+            const dCnt = state.dormData.filter(r => r.name || r.channel || (Number(r.price)||0)>0).length;
+            const d = new Date(state.date);
+            const weekdays = ['일','월','화','수','목','금','토'];
+            const dateStr = `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')}(${weekdays[d.getDay()]})`;
+
+            let msg = `[라라비안코 호텔 정산보고]\n`;
+            msg += `${dateStr} / 담당: ${state.staffName||'-'}\n`;
+            msg += `────────────\n`;
+            msg += `총 매출: ${f(grand)}원\n`;
+            msg += `  호텔: ${f(tH)}원 (${hCnt}실)\n`;
+            msg += `  도미: ${f(tD)}원 (${dCnt}실)\n`;
+            msg += `  기타: ${f(tM)}원\n`;
+            msg += `────────────\n`;
+            msg += `계좌: ${f(matrix.hotel.계좌+matrix.dorm.계좌+matrix.misc.계좌)}원\n`;
+            msg += `카드: ${f(matrix.hotel.카드+matrix.dorm.카드+matrix.misc.카드)}원\n`;
+            msg += `현금: ${f(matrix.hotel.현금+matrix.dorm.현금+matrix.misc.현금)}원\n`;
+            msg += `채널: ${f(matrix.hotel.채널+matrix.dorm.채널+matrix.misc.채널)}원`;
+
+            const kakaoUrl = `https://story.kakao.com/share?url=&text=${encodeURIComponent(msg)}`;
+            const isMobile = /Android|iPhone|iPad/i.test(navigator.userAgent);
+            if (isMobile) {
+                const kakaoLink = `kakaotalk://msg/text/${encodeURIComponent(msg)}`;
+                const a = document.createElement('a');
+                a.href = kakaoLink;
+                a.click();
+                setTimeout(() => {
+                    if (document.hasFocus()) {
+                        navigator.clipboard.writeText(msg).then(() => {
+                            alert('카카오톡이 열리지 않아 클립보드에 복사되었습니다.\n카카오톡에서 붙여넣기 해주세요.');
+                        });
+                    }
+                }, 1500);
+            } else {
+                navigator.clipboard.writeText(msg).then(() => {
+                    alert('정산 보고 내용이 클립보드에 복사되었습니다.\n카카오톡에 붙여넣기 해주세요.');
+                }).catch(() => {
+                    prompt('아래 내용을 복사하세요:', msg);
+                });
+            }
+        };
+        let autoSaveTimeout = null; window.autoSave = () => { if (autoSaveTimeout) clearTimeout(autoSaveTimeout); autoSaveTimeout = setTimeout(window.handleSave, 1000); };
+        let propagateTimeout = null;
+        let _propagateRunning = false;
+        let _propagateQueuedDate = null;
+        async function _requestPropagate(forDate) {
+            if (_propagateRunning) { _propagateQueuedDate = forDate; return; }
+            _propagateRunning = true;
+            try { await propagateConsecutiveStays(forDate); }
+            catch (e) { console.error('연박 전파 실행 오류:', e); }
+            finally {
+                _propagateRunning = false;
+                if (_propagateQueuedDate) {
+                    const d = _propagateQueuedDate;
+                    _propagateQueuedDate = null;
+                    setTimeout(() => _requestPropagate(d), 500);
+                }
+            }
+        }
+        window.handleSave = async () => {
+            if (!state.user) return;
+            state.isSaving = true; renderHeaderControls();
+            const saveDate = state.date;
+            const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sales_logs', saveDate);
+            const payload = { dormData: state.dormData, hotelData: state.hotelData, miscItems: state.miscItems, cashRegister: state.cashRegister, channels: state.channels, staffName: state.staffName, approvals: state.approvals, lastUpdated: new Date().toISOString() };
+            try {
+                await updateDoc(docRef, payload).catch(() => setDoc(docRef, payload));
+                state.isSaving = false; renderHeaderControls();
+                if (propagateTimeout) clearTimeout(propagateTimeout);
+                propagateTimeout = setTimeout(() => _requestPropagate(saveDate), 2000);
+            } catch (e) { state.isSaving = false; renderHeaderControls(); }
+        };
+
+        // 연박 박수 파싱: "5" → 5, "2/5" → 5 (총 박수의 분모 추출)
+        function parseTotalNights(val) {
+            if (!val) return 0;
+            const s = String(val).trim();
+            const slash = s.indexOf('/');
+            if (slash !== -1) return parseInt(s.slice(slash + 1)) || 0;
+            return parseInt(s) || 0;
+        }
+
+        // 타임존 안전 날짜 연산: "2025-01-15" + 2 → "2025-01-17"
+        function addDays(dateStr, days) {
+            const [y, m, d] = dateStr.split('-').map(Number);
+            const dt = new Date(Date.UTC(y, m - 1, d + days));
+            return dt.toISOString().slice(0, 10);
+        }
+
+        async function propagateConsecutiveStays(forDate) {
+            if (!state.user || !db) return;
+
+            // Firestore에서 최신 데이터 읽기 (stale 로컬 상태 방지)
+            const currentDocRef = doc(db, 'artifacts', appId, 'public', 'data', 'sales_logs', forDate);
+            let currentData;
+            try {
+                const snap = await getDoc(currentDocRef);
+                if (!snap.exists()) return;
+                currentData = snap.data();
+            } catch (e) { return; }
+
+            const allRooms = [
+                ...(currentData.dormData || []).map(r => ({ ...r, _dk: 'dormData' })),
+                ...(currentData.hotelData || []).map(r => ({ ...r, _dk: 'hotelData' }))
+            ];
+
+            // 원본 체크인 행만 전파 (Group B 에코 전파 제거)
+            const originRooms = allRooms.filter(r => !r._autoStay);
+            const maxNights = originRooms.length > 0 ? Math.max(...originRooms.map(r => parseTotalNights(r.nights)), 0) : 0;
+            const lookAhead = Math.max(maxNights, 7);
+            if (originRooms.length === 0) return;
+
+            for (let d = 1; d < lookAhead; d++) {
+                const fds = addDays(forDate, d);
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sales_logs', fds);
+                let snap, fData, changed = false;
+                try { snap = await getDoc(docRef); } catch (e) { continue; }
+
+                if (snap.exists()) {
+                    fData = snap.data();
+                } else {
+                    fData = null;
+                }
+
+                // 이 날짜에 전파가 필요한지 확인
+                let needsCheck = false;
+                for (const room of originRooms) {
+                    const nights = parseTotalNights(room.nights);
+                    if (room.name && nights > d) { needsCheck = true; break; }
+                }
+                if (!needsCheck && fData) {
+                    const allEntries = [...(fData.dormData||[]), ...(fData.hotelData||[])];
+                    if (allEntries.some(r => r._autoStay && r._originDate === forDate)) needsCheck = true;
+                }
+                if (!needsCheck) continue;
+
+                if (!fData) {
+                    fData = {
+                        dormData: DORM_ROOM_OPTIONS.map(r => ({ roomNumber: r, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '' })),
+                        hotelData: HOTEL_ROOM_OPTIONS.map(r => ({ roomNumber: r, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '' })),
+                        miscItems: [], cashRegister: [], channels: [...(currentData.channels || DEFAULT_CHANNELS)],
+                        staffName: '', approvals: { manager: null, ceo: null }
+                    };
+                }
+
+                // 원본 체크인 → 이후 날짜에 d+1박차 행 생성
+                for (const room of originRooms) {
+                    const dk = room._dk;
+                    if (!fData[dk]) continue;
+                    const idx = fData[dk].findIndex(r => r.roomNumber === room.roomNumber);
+                    if (idx === -1) continue;
+                    const existing = fData[dk][idx];
+                    const nights = parseTotalNights(room.nights);
+
+                    if (room.name && nights > d) {
+                        // 빈 방이거나 같은 체인의 auto-stay만 덮어쓰기
+                        if ((!existing.name || (existing._autoStay && existing._originDate === forDate)) && !existing._manuallyCleared) {
+                            fData[dk][idx] = {
+                                roomNumber: room.roomNumber,
+                                channel: '연박',
+                                name: room.name,
+                                nights: `${d+1}/${nights}`,
+                                payment: room.payment,
+                                price: 0,
+                                remarks: `${parseInt(forDate.slice(8))}일 체크인`,
+                                _autoStay: true,
+                                _originDate: forDate
+                            };
+                            changed = true;
+                        }
+                    } else if (existing._autoStay && existing._originDate === forDate) {
+                        // 박수 축소 시 기존 auto-stay 정리
+                        fData[dk][idx] = { roomNumber: room.roomNumber, channel: '', name: '', nights: '', payment: '', price: 0, remarks: '' };
+                        changed = true;
+                    }
+                }
+
+                if (changed) {
+                    try { await setDoc(docRef, { ...fData, lastUpdated: new Date().toISOString() }); } catch (e) { console.error('연박 전파 오류:', e); }
+                }
+            }
+        }
+        
+        function renderHeaderControls() { let btnHtml = ''; if (state.isSaving) { btnHtml = `<span class=\"inline-flex items-center gap-1 px-2 py-0.5 bg-blue-100 text-blue-700 text-[10px] rounded-full font-medium\"><i data-lucide=\"loader\" class=\"animate-spin\" width="10"></i>저장 중</span>`; } else { btnHtml = `<span class=\"inline-flex items-center gap-1 px-2 py-0.5 bg-green-100 text-green-700 text-[10px] rounded-full font-medium\"><i data-lucide=\"check-circle\" width=\"10\"></i>자동 저장됨</span>`; } document.getElementById('save-controls').innerHTML = btnHtml; lucide.createIcons(); }
+        window.addChannelFromUI = () => { const val = document.getElementById('new-channel-input').value.trim(); if (!val || state.channels.includes(val)) return; state.channels.push(val); document.getElementById('new-channel-input').value = ''; renderAll(); window.autoSave(); };
+        window.removeChannel = (idx) => { if (confirm('채널을 삭제하시겠습니까?')) { state.channels.splice(idx, 1); renderAll(); window.autoSave(); } };
+
+        // ============================================
+        // 피드백 시스템
+        // ============================================
+        let _fbCategory = '버그';
+        let _fbList = [];
+        let _fbAdminMode = false;
+        let _fbBtnTimer = null;
+        const FB_LONGPRESS_MS = 1000;
+        const fbCollection = () => collection(db, 'artifacts', appId, 'public', 'data', 'feedbacks');
+
+        window.fbBtnDown = (e) => {
+            e.preventDefault();
+            if (_fbBtnTimer) clearTimeout(_fbBtnTimer);
+            _fbBtnTimer = setTimeout(() => {
+                _fbBtnTimer = null;
+                _fbAdminMode = true;
+                window.updateFbAdminUI();
+                window.showToast('관리자 모드 활성화', '#dc2626');
+                window.openFeedback();
+                window.switchFbTab('list');
+            }, FB_LONGPRESS_MS);
+        };
+        window.fbBtnUp = () => {
+            if (_fbBtnTimer) {
+                clearTimeout(_fbBtnTimer);
+                _fbBtnTimer = null;
+                window.openFeedback();
+            }
+        };
+        window.exitFbAdmin = () => {
+            _fbAdminMode = false;
+            window.updateFbAdminUI();
+            window.renderFbList();
+            window.showToast('관리자 모드 해제', '#6b7280');
+        };
+        window.updateFbAdminUI = () => {
+            const badge = document.getElementById('fb-admin-badge');
+            const exitBtn = document.getElementById('fb-admin-exit-btn');
+            const fbBtn = document.getElementById('fb-open-btn');
+            const label = document.getElementById('fb-btn-label');
+            if (_fbAdminMode) {
+                badge.classList.remove('hidden');
+                exitBtn.classList.remove('hidden');
+                fbBtn.classList.remove('bg-gray-700','hover:bg-gray-800');
+                fbBtn.classList.add('bg-red-600','hover:bg-red-700');
+                label.textContent = '피드백 (관리자)';
+            } else {
+                badge.classList.add('hidden');
+                exitBtn.classList.add('hidden');
+                fbBtn.classList.add('bg-gray-700','hover:bg-gray-800');
+                fbBtn.classList.remove('bg-red-600','hover:bg-red-700');
+                label.textContent = '피드백';
+            }
+            lucide.createIcons();
+        };
+
+        window.openFeedback = () => {
+            document.getElementById('feedback-overlay').classList.add('show');
+            window.updateFbAutoInfo();
+            window.loadFeedbackList();
+            window.switchFbTab('list');
+            if (!_fbAdminMode) {
+                localStorage.setItem('fb-dev-last-seen', new Date().toISOString());
+                const devBadgeEl = document.getElementById('fb-dev-badge');
+                if (devBadgeEl) devBadgeEl.classList.add('hidden');
+            }
+        };
+        window.closeFeedback = () => { document.getElementById('feedback-overlay').classList.remove('show'); };
+
+        window.switchFbTab = (tab) => {
+            document.querySelectorAll('.fb-tab').forEach(b => b.classList.remove('active'));
+            document.querySelector(`[data-fbtab="${tab}"]`).classList.add('active');
+            document.getElementById('fb-tab-write').classList.toggle('hidden', tab !== 'write');
+            document.getElementById('fb-tab-list').classList.toggle('hidden', tab !== 'list');
+            if (tab === 'write') window.updateFbAutoInfo();
+        };
+
+        window.setFbCategory = (cat) => {
+            _fbCategory = cat;
+            document.querySelectorAll('#fb-category-btns button').forEach(btn => {
+                const c = btn.dataset.cat;
+                const isActive = c === cat;
+                btn.className = `flex-1 py-2 rounded-lg border-2 text-xs font-bold transition-all `;
+                if (c === '버그') btn.className += isActive ? 'border-red-300 bg-red-50 text-red-700' : 'border-gray-200 bg-white text-gray-500 hover:bg-red-50';
+                else if (c === '개선') btn.className += isActive ? 'border-indigo-300 bg-indigo-50 text-indigo-700' : 'border-gray-200 bg-white text-gray-500 hover:bg-indigo-50';
+                else btn.className += isActive ? 'border-gray-400 bg-gray-100 text-gray-700' : 'border-gray-200 bg-white text-gray-500 hover:bg-gray-50';
+            });
+        };
+
+        window.updateFbAutoInfo = () => {
+            const d = new Date(state.date);
+            const weekdays = ['일','월','화','수','목','금','토'];
+            const info = document.getElementById('fb-auto-info');
+            if (!info) return;
+            const dormSold = state.dormData.filter(r => r.name || r.channel || r.price > 0).length;
+            const hotelSold = state.hotelData.filter(r => r.name || r.channel || r.price > 0).length;
+            info.innerHTML = `
+                <div>화면: 정산 일지</div>
+                <div>날짜: ${state.date} (${weekdays[d.getDay()]})</div>
+                <div>담당: ${state.staffName || '-'}</div>
+                <div>객실현황: 도미 ${dormSold}실 / 호텔 ${hotelSold}실</div>
+                <div>브라우저: ${navigator.userAgent.includes('Mobile') ? '모바일' : 'PC'}</div>
+                <div>시간: ${new Date().toLocaleString('ko-KR')}</div>`;
+        };
+
+        // 텔레그램 알림 전송
+        async function sendTelegramNotification(category, content, author, screenInfo) {
+            const BOT_TOKEN = '8373836021:AAEhUoXkZkVEEvsEa2rmXHaux3uBxBoua1Y';
+            const CHAT_ID = '8410562313';
+            const now = new Date();
+            const timeStr = `${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,'0')}-${String(now.getDate()).padStart(2,'0')} ${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+            const msg = [
+                `[정산일지 피드백]`,
+                ``,
+                `분류: ${category}`,
+                `작성자: ${author}`,
+                `날짜: ${screenInfo.date} (${screenInfo.dayOfWeek})`,
+                `기기: ${screenInfo.device}`,
+                ``,
+                `내용:`,
+                content,
+                ``,
+                `전송시간: ${timeStr}`
+            ].join('\n');
+            try {
+                await fetch(`https://api.telegram.org/bot${BOT_TOKEN}/sendMessage`, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: CHAT_ID, text: msg, parse_mode: '' })
+                });
+            } catch (e) { console.error('텔레그램 전송 오류:', e); }
+        }
+
+        window.submitFeedback = async () => {
+            const content = document.getElementById('fb-content').value.trim();
+            if (!content) { window.showToast('내용을 입력해주세요', '#dc2626'); return; }
+            const btn = document.getElementById('fb-submit-btn');
+            btn.textContent = '전송 중...'; btn.disabled = true;
+            try {
+                const d = new Date(state.date);
+                const weekdays = ['일','월','화','수','목','금','토'];
+                const dormSold = state.dormData.filter(r => r.name || r.channel || r.price > 0).length;
+                const hotelSold = state.hotelData.filter(r => r.name || r.channel || r.price > 0).length;
+                const author = _fbAdminMode ? '개발자' : (state.staffName || '익명');
+                const screenInfo = {
+                    page: '정산 일지',
+                    date: state.date,
+                    dayOfWeek: weekdays[d.getDay()],
+                    staff: state.staffName || '-',
+                    dormSold, hotelSold,
+                    device: navigator.userAgent.includes('Mobile') ? '모바일' : 'PC'
+                };
+                await addDoc(fbCollection(), {
+                    category: _fbCategory,
+                    content: content,
+                    status: '접수',
+                    reply: '',
+                    screenInfo: screenInfo,
+                    createdAt: new Date().toISOString(),
+                    author: author
+                });
+                if (!_fbAdminMode) sendTelegramNotification(_fbCategory, content, author, screenInfo);
+                document.getElementById('fb-content').value = '';
+                window.showToast('피드백이 전송되었습니다', '#16a34a');
+                window.loadFeedbackList();
+                window.switchFbTab('list');
+            } catch (e) {
+                console.error(e);
+                window.showToast('전송 실패. 다시 시도해주세요.', '#dc2626');
+            } finally {
+                btn.textContent = '피드백 보내기'; btn.disabled = false;
+            }
+        };
+
+        window.loadFeedbackList = async () => {
+            if (!db) return;
+            try {
+                const q = query(fbCollection(), orderBy('createdAt', 'desc'));
+                const snap = await getDocs(q);
+                _fbList = [];
+                snap.forEach(d => _fbList.push({ id: d.id, ...d.data() }));
+                window.renderFbList();
+            } catch (e) { console.error(e); }
+        };
+
+        window.renderFbList = () => {
+            const container = document.getElementById('fb-list-content');
+            const empty = document.getElementById('fb-list-empty');
+            const countEl = document.getElementById('fb-list-count');
+            const badgeEl = document.getElementById('fb-unread-badge');
+            const devBadgeEl = document.getElementById('fb-dev-badge');
+
+            if (_fbList.length === 0) {
+                container.classList.add('hidden');
+                empty.classList.remove('hidden');
+                countEl.textContent = '';
+                badgeEl.classList.add('hidden');
+                if (devBadgeEl) devBadgeEl.classList.add('hidden');
+                return;
+            }
+            container.classList.remove('hidden');
+            empty.classList.add('hidden');
+            countEl.textContent = `(${_fbList.length})`;
+
+            const userCount = _fbList.filter(f => f.status === '접수' && f.author !== '개발자').length;
+            const devLastSeen = localStorage.getItem('fb-dev-last-seen') || '1970-01-01';
+            const devCount = _fbList.filter(f => f.status === '접수' && f.author === '개발자' && f.createdAt > devLastSeen).length;
+            if (userCount > 0) { badgeEl.textContent = userCount; badgeEl.classList.remove('hidden'); }
+            else { badgeEl.classList.add('hidden'); }
+            if (devBadgeEl) {
+                if (devCount > 0) { devBadgeEl.textContent = devCount; devBadgeEl.classList.remove('hidden'); }
+                else { devBadgeEl.classList.add('hidden'); }
+            }
+
+            container.innerHTML = _fbList.map(f => {
+                const date = f.createdAt ? new Date(f.createdAt) : null;
+                const dateStr = date ? `${date.getMonth()+1}/${date.getDate()} ${String(date.getHours()).padStart(2,'0')}:${String(date.getMinutes()).padStart(2,'0')}` : '';
+                const si = f.screenInfo || {};
+                const escapedContent = (f.content||'').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+                const escapedReply = (f.reply||'').replace(/</g,'&lt;').replace(/\n/g,'<br>');
+                const replyRaw = (f.reply||'').replace(/"/g,'&quot;');
+
+                // 관리자 모드: 상태변경 버튼 + 답변 입력
+                const adminControls = _fbAdminMode ? `
+                    <div class="border-t border-gray-200 bg-gray-50 p-3 space-y-2">
+                        <div class="flex items-center gap-1.5">
+                            <span class="text-[10px] font-bold text-gray-500 shrink-0">상태:</span>
+                            <button onclick="window.updateFbStatus('${f.id}','접수')" class="px-2 py-0.5 rounded text-[10px] font-bold ${f.status==='접수' ? 'bg-yellow-200 text-yellow-800 ring-1 ring-yellow-400' : 'bg-gray-100 text-gray-500 hover:bg-yellow-100'}">접수</button>
+                            <button onclick="window.updateFbStatus('${f.id}','진행중')" class="px-2 py-0.5 rounded text-[10px] font-bold ${f.status==='진행중' ? 'bg-blue-200 text-blue-800 ring-1 ring-blue-400' : 'bg-gray-100 text-gray-500 hover:bg-blue-100'}">진행중</button>
+                            <button onclick="window.updateFbStatus('${f.id}','완료')" class="px-2 py-0.5 rounded text-[10px] font-bold ${f.status==='완료' ? 'bg-green-200 text-green-800 ring-1 ring-green-400' : 'bg-gray-100 text-gray-500 hover:bg-green-100'}">완료</button>
+                        </div>
+                        <div>
+                            <textarea id="fb-reply-${f.id}" rows="2" class="w-full border border-gray-300 rounded-lg p-2 text-[12px] outline-none resize-none focus:border-blue-400" placeholder="답변을 입력하세요..." oninput="this.style.height='auto';this.style.height=this.scrollHeight+'px'" style="min-height:52px;max-height:300px;overflow-y:auto">${replyRaw}</textarea>
+                            <button onclick="window.submitFbReply('${f.id}')" class="mt-1 px-3 py-1 bg-blue-600 text-white rounded text-[11px] font-bold hover:bg-blue-700">답변 저장</button>
+                        </div>
+                    </div>` : '';
+
+                // 일반 사용자: 답변 표시 (읽기 전용)
+                const replyDisplay = (!_fbAdminMode && f.reply) ? `
+                    <div class="border-t border-gray-200 bg-blue-50 p-3">
+                        <div class="text-[10px] font-bold text-blue-600 mb-1">개발자 답변</div>
+                        <p class="text-sm text-gray-700 leading-relaxed">${escapedReply}</p>
+                    </div>` : '';
+
+                return `<div class="border border-gray-200 rounded-lg overflow-hidden bg-white">
+                    <div class="p-3">
+                        <div class="flex items-center justify-between mb-2">
+                            <div class="flex items-center gap-2">
+                                <span class="fb-cat fb-cat-${f.category}">${f.category}</span>
+                                <span class="fb-status fb-status-${f.status}">${f.status}</span>
+                            </div>
+                            <span class="text-[10px] text-gray-400">${dateStr}</span>
+                        </div>
+                        <p class="text-sm text-gray-800 leading-relaxed">${escapedContent}</p>
+                        <div class="mt-2 flex items-center justify-between">
+                            <span class="text-[10px] text-gray-400">작성: ${f.author || '-'} | ${si.date || ''} | ${si.device || ''}</span>
+                            ${f.status !== '완료' || _fbAdminMode ? `<button onclick="window.deleteFeedback('${f.id}')" class="text-[10px] text-red-400 hover:text-red-600">삭제</button>` : ''}
+                        </div>
+                    </div>
+                    ${adminControls}${replyDisplay}
+                </div>`;
+            }).join('');
+            // 기존 답변이 있는 textarea 높이 자동 조절
+            setTimeout(() => {
+                container.querySelectorAll('textarea[id^="fb-reply-"]').forEach(ta => {
+                    ta.style.height = 'auto';
+                    ta.style.height = ta.scrollHeight + 'px';
+                });
+            }, 50);
+        };
+
+        window.deleteFeedback = async (id) => {
+            if (!confirm('이 피드백을 삭제하시겠습니까?')) return;
+            try {
+                const { deleteDoc: delDoc } = await import("https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js");
+                await delDoc(doc(db, 'artifacts', appId, 'public', 'data', 'feedbacks', id));
+                window.showToast('삭제되었습니다', '#6b7280');
+                window.loadFeedbackList();
+            } catch (e) { console.error(e); window.showToast('삭제 실패', '#dc2626'); }
+        };
+
+        window.updateFbStatus = async (id, newStatus) => {
+            if (!_fbAdminMode) return;
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'feedbacks', id), { status: newStatus }, { merge: true });
+                window.showToast(`상태: ${newStatus}`, '#1e40af');
+                window.loadFeedbackList();
+            } catch (e) { console.error(e); window.showToast('상태 변경 실패', '#dc2626'); }
+        };
+
+        window.submitFbReply = async (id) => {
+            if (!_fbAdminMode) return;
+            const textarea = document.getElementById('fb-reply-' + id);
+            if (!textarea) return;
+            const reply = textarea.value.trim();
+            try {
+                await setDoc(doc(db, 'artifacts', appId, 'public', 'data', 'feedbacks', id), { reply: reply, repliedAt: new Date().toISOString() }, { merge: true });
+                window.showToast('답변이 저장되었습니다', '#16a34a');
+                window.loadFeedbackList();
+            } catch (e) { console.error(e); window.showToast('답변 저장 실패', '#dc2626'); }
+        };
+
+        initApp();
+    </script>
+</body>
+</html>

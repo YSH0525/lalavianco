@@ -1,0 +1,485 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>라라비안코 호텔 - 정산 리포트</title>
+    <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <style>
+        * { margin:0; padding:0; box-sizing:border-box; }
+        :root {
+            --bg: #f5f6fa;
+            --card: #ffffff;
+            --primary: #3730a3;
+            --primary-light: #e0e7ff;
+            --text: #1e293b;
+            --text-sub: #64748b;
+            --border: #e2e8f0;
+            --green: #059669;
+            --red: #dc2626;
+            --orange: #ea580c;
+            --blue: #2563eb;
+        }
+        body { font-family:'Noto Sans KR',sans-serif; background:var(--bg); color:var(--text); min-height:100vh; padding-bottom:env(safe-area-inset-bottom); }
+
+        /* Header */
+        .header { background:var(--primary); color:white; padding:16px 20px; position:sticky; top:0; z-index:100; }
+        .header-top { display:flex; justify-content:space-between; align-items:center; margin-bottom:12px; }
+        .hotel-name { font-size:15px; font-weight:700; letter-spacing:-0.3px; }
+        .last-updated { font-size:10px; opacity:0.7; }
+        .date-nav { display:flex; align-items:center; justify-content:center; gap:12px; }
+        .date-nav button { width:36px; height:36px; border-radius:50%; border:1.5px solid rgba(255,255,255,0.3); background:rgba(255,255,255,0.1); color:white; font-size:18px; cursor:pointer; display:flex; align-items:center; justify-content:center; transition:background 0.2s; }
+        .date-nav button:active { background:rgba(255,255,255,0.25); }
+        .date-display { font-size:16px; font-weight:700; min-width:140px; text-align:center; }
+        .date-weekday { font-size:11px; font-weight:400; opacity:0.8; }
+
+        /* Status bar */
+        .status-bar { display:flex; align-items:center; gap:6px; padding:10px 20px; background:white; border-bottom:1px solid var(--border); }
+        .status-dot { width:8px; height:8px; border-radius:50%; }
+        .status-dot.on { background:var(--green); animation:pulse 2s infinite; }
+        .status-dot.off { background:var(--red); }
+        .status-text { font-size:11px; color:var(--text-sub); }
+        .staff-name { margin-left:auto; font-size:11px; font-weight:600; color:var(--primary); }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+
+        /* Content */
+        .content { padding:16px; display:flex; flex-direction:column; gap:12px; }
+
+        /* Total Card */
+        .total-card { background:linear-gradient(135deg, #3730a3 0%, #4f46e5 100%); border-radius:16px; padding:20px; color:white; text-align:center; }
+        .total-label { font-size:12px; font-weight:500; opacity:0.8; margin-bottom:4px; }
+        .total-amount { font-size:32px; font-weight:800; letter-spacing:-1px; }
+        .total-sub { display:flex; justify-content:center; gap:16px; margin-top:12px; padding-top:12px; border-top:1px solid rgba(255,255,255,0.2); }
+        .total-sub-item { text-align:center; }
+        .total-sub-label { font-size:10px; opacity:0.7; }
+        .total-sub-value { font-size:14px; font-weight:700; }
+
+        /* Section Card */
+        .card { background:var(--card); border-radius:12px; border:1px solid var(--border); overflow:hidden; }
+        .card-header { display:flex; align-items:center; justify-content:space-between; padding:12px 16px; border-bottom:1px solid var(--border); cursor:pointer; }
+        .card-header:active { background:#f8fafc; }
+        .card-title { font-size:13px; font-weight:700; display:flex; align-items:center; gap:6px; }
+        .card-badge { font-size:10px; font-weight:600; padding:2px 8px; border-radius:99px; }
+        .card-amount { font-size:14px; font-weight:800; }
+        .card-body { padding:0; max-height:0; overflow:hidden; transition:max-height 0.3s ease; }
+        .card-body.open { max-height:2000px; }
+
+        /* Payment Summary Grid */
+        .pay-grid { display:grid; grid-template-columns:1fr 1fr; gap:8px; padding:12px; }
+        .pay-card { background:#f8fafc; border-radius:10px; border:1px solid var(--border); overflow:hidden; }
+        .pay-card-header { padding:7px 10px; font-size:11px; font-weight:700; color:#fff; text-align:center; }
+        .pay-card-header.acc  { background:#6366f1; }
+        .pay-card-header.card { background:#0ea5e9; }
+        .pay-card-header.cash { background:#22c55e; }
+        .pay-card-header.ch   { background:#f97316; }
+        .pay-card-row { display:flex; justify-content:space-between; align-items:center; padding:5px 10px; font-size:11px; border-bottom:1px solid #e8edf2; }
+        .pay-card-row:last-child { border-bottom:none; }
+        .pay-card-label { color:var(--text-sub); font-weight:500; }
+        .pay-card-val { font-weight:600; color:var(--text); }
+        .pay-card-total { display:flex; justify-content:space-between; align-items:center; padding:7px 10px; background:#fff; border-top:1.5px solid var(--border); }
+        .pay-card-total-label { font-size:11px; font-weight:700; }
+        .pay-card-total-val { font-size:13px; font-weight:800; }
+        .pay-card-total-val.acc  { color:#6366f1; }
+        .pay-card-total-val.card { color:#0ea5e9; }
+        .pay-card-total-val.cash { color:#22c55e; }
+        .pay-card-total-val.ch   { color:#f97316; }
+        .pay-grand { margin:0 12px 12px; padding:10px 14px; background:linear-gradient(135deg,#1e293b,#334155); border-radius:10px; display:flex; justify-content:space-between; align-items:center; }
+        .pay-grand-label { font-size:12px; font-weight:700; color:#94a3b8; }
+        .pay-grand-val { font-size:16px; font-weight:900; color:#fff; }
+
+        /* Room Grid */
+        .room-grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(100%, 1fr)); gap:0; }
+        .room-row { display:flex; align-items:center; padding:8px 16px; border-bottom:1px solid #f1f5f9; font-size:12px; }
+        .room-row:last-child { border-bottom:none; }
+        .room-number { width:50px; font-weight:700; color:var(--primary); font-size:11px; }
+        .room-channel { width:56px; font-size:10px; color:var(--text-sub); font-weight:500; }
+        .room-name { flex:1; font-weight:600; font-size:12px; }
+        .room-nights { width:36px; text-align:center; font-size:10px; color:var(--text-sub); }
+        .room-payment { width:36px; text-align:center; font-size:10px; color:var(--text-sub); }
+        .room-price { width:64px; text-align:right; font-weight:700; font-size:12px; }
+        .room-row.empty { opacity:0.3; }
+
+        /* Channel Stats */
+        .ch-row { display:flex; align-items:center; padding:8px 16px; border-bottom:1px solid #f1f5f9; font-size:12px; }
+        .ch-row:last-child { border-bottom:none; }
+        .ch-name { flex:1; font-weight:600; }
+        .ch-count { width:40px; text-align:center; color:var(--text-sub); font-size:11px; }
+        .ch-bar-wrap { width:80px; height:6px; background:#f1f5f9; border-radius:3px; margin:0 8px; }
+        .ch-bar { height:100%; border-radius:3px; background:var(--primary); transition:width 0.5s ease; }
+        .ch-amount { width:70px; text-align:right; font-weight:700; }
+
+        /* Toggle Icon */
+        .toggle-icon { font-size:12px; color:var(--text-sub); transition:transform 0.3s; }
+        .toggle-icon.open { transform:rotate(180deg); }
+
+        /* No data */
+        .no-data { padding:40px 20px; text-align:center; color:var(--text-sub); font-size:13px; }
+
+        /* Loading */
+        .loading { display:flex; align-items:center; justify-content:center; padding:60px 0; }
+        .spinner { width:28px; height:28px; border:3px solid var(--border); border-top-color:var(--primary); border-radius:50%; animation:spin 0.8s linear infinite; }
+        @keyframes spin { to{transform:rotate(360deg)} }
+
+        /* Colors for sections */
+        .color-hotel { color:var(--blue); }
+        .color-dorm { color:var(--red); }
+        .color-misc { color:var(--orange); }
+        .bg-hotel { background:#eff6ff; }
+        .bg-dorm { background:#fef2f2; }
+        .bg-misc { background:#fff7ed; }
+    </style>
+</head>
+<body>
+
+    <div class="header">
+        <div class="header-top">
+            <div class="hotel-name">라라비안코 호텔</div>
+            <div class="last-updated" id="last-updated"></div>
+        </div>
+        <div class="date-nav">
+            <button onclick="changeDate(-1)">&#8249;</button>
+            <div>
+                <div class="date-display" id="date-display"></div>
+            </div>
+            <button onclick="changeDate(1)">&#8250;</button>
+        </div>
+    </div>
+
+    <div class="status-bar">
+        <div class="status-dot" id="status-dot"></div>
+        <div class="status-text" id="status-text">연결 중...</div>
+        <div class="staff-name" id="staff-name"></div>
+    </div>
+
+    <div class="content" id="content">
+        <div class="loading"><div class="spinner"></div></div>
+    </div>
+
+    <script type="module">
+        import { initializeApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
+        import { getAuth, signInAnonymously, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
+        import { getFirestore, doc, getDoc, collection, getDocs, query, orderBy } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+
+        const firebaseConfig = {
+            apiKey: "AIzaSyAAeCIun7fnqKH_T6feE0sEpzsz76R5E2E",
+            authDomain: "lalavianco-app.firebaseapp.com",
+            projectId: "lalavianco-app",
+            storageBucket: "lalavianco-app.firebasestorage.app",
+            messagingSenderId: "610481031658",
+            appId: "1:610481031658:web:6c6eb6f69942575415ca93",
+        };
+        const appId = typeof __app_id !== 'undefined' ? __app_id : "sales-log-shared-v1";
+        let fbConfig = typeof __firebase_config !== 'undefined' ? JSON.parse(__firebase_config) : firebaseConfig;
+
+        const app = initializeApp(fbConfig);
+        const auth = getAuth(app);
+        const db = getFirestore(app);
+
+        const fmt = (n) => { if (!n || n === 0) return '-'; return Number(n).toLocaleString(); };
+
+        let currentDate = new Date().toISOString().slice(0, 10);
+        let allLogs = [];
+
+        function updateDateDisplay() {
+            const d = new Date(currentDate);
+            const weekdays = ['일', '월', '화', '수', '목', '금', '토'];
+            document.getElementById('date-display').innerHTML =
+                `${d.getFullYear()}.${String(d.getMonth()+1).padStart(2,'0')}.${String(d.getDate()).padStart(2,'0')} <span class="date-weekday">(${weekdays[d.getDay()]})</span>`;
+        }
+
+        window.changeDate = (days) => {
+            const d = new Date(currentDate);
+            d.setDate(d.getDate() + days);
+            currentDate = d.toISOString().slice(0, 10);
+            updateDateDisplay();
+            loadData(currentDate);
+        };
+
+        function toggleCard(id) {
+            const body = document.getElementById(id);
+            const icon = document.getElementById(id + '-icon');
+            body.classList.toggle('open');
+            icon.classList.toggle('open');
+        }
+        window.toggleCard = toggleCard;
+
+        async function loadAllLogs() {
+            const q2 = query(collection(db, 'artifacts', appId, 'public', 'data', 'sales_logs'));
+            const snap = await getDocs(q2);
+            allLogs = [];
+            snap.forEach(d => allLogs.push({ id: d.id, ...d.data() }));
+            allLogs.sort((a, b) => a.id.localeCompare(b.id));
+        }
+
+        async function loadData(dateStr) {
+            const content = document.getElementById('content');
+            content.innerHTML = '<div class="loading"><div class="spinner"></div></div>';
+
+            try {
+                const docRef = doc(db, 'artifacts', appId, 'public', 'data', 'sales_logs', dateStr);
+                const docSnap = await getDoc(docRef);
+
+                if (!docSnap.exists()) {
+                    content.innerHTML = '<div class="no-data">해당 날짜의 정산 데이터가 없습니다.</div>';
+                    document.getElementById('staff-name').textContent = '';
+                    document.getElementById('last-updated').textContent = '';
+                    return;
+                }
+
+                const data = docSnap.data();
+                const dormData = data.dormData || [];
+                const hotelData = data.hotelData || [];
+                const miscItems = data.miscItems || [];
+                const staffName = data.staffName || '';
+                const lastUpdated = data.lastUpdated || '';
+
+                document.getElementById('staff-name').textContent = staffName ? `담당: ${staffName}` : '';
+                if (lastUpdated) {
+                    const lu = new Date(lastUpdated);
+                    document.getElementById('last-updated').textContent = `${lu.getMonth()+1}/${lu.getDate()} ${String(lu.getHours()).padStart(2,'0')}:${String(lu.getMinutes()).padStart(2,'0')} 저장`;
+                }
+
+                // Calculate totals
+                const matrix = { hotel:{계좌:0,카드:0,현금:0,채널:0}, dorm:{계좌:0,카드:0,현금:0,채널:0}, misc:{계좌:0,카드:0,현금:0,채널:0} };
+                const sumUp = (list, type) => {
+                    let total = 0;
+                    list.forEach(r => {
+                        const p = Number(r.price) || 0;
+                        if (p !== 0) {
+                            const key = ['계좌','카드','현금'].includes(r.payment) ? r.payment : '채널';
+                            matrix[type][key] += p;
+                        }
+                        total += p;
+                    });
+                    return total;
+                };
+                const tH = sumUp(hotelData, 'hotel');
+                const tD = sumUp(dormData, 'dorm');
+                const tM = sumUp(miscItems, 'misc');
+                const grand = tH + tD + tM;
+
+                // Channel stats
+                const calcCh = (list) => {
+                    const s = {};
+                    list.forEach(r => {
+                        if (r.name && r.channel) {
+                            if (!s[r.channel]) s[r.channel] = { count:0, amount:0 };
+                            s[r.channel].count++;
+                            s[r.channel].amount += (Number(r.price)||0);
+                        }
+                    });
+                    return s;
+                };
+                const allCh = {};
+                [calcCh(dormData), calcCh(hotelData)].forEach(ch => {
+                    Object.entries(ch).forEach(([k,v]) => {
+                        if (!allCh[k]) allCh[k] = {count:0, amount:0};
+                        allCh[k].count += v.count;
+                        allCh[k].amount += v.amount;
+                    });
+                });
+                const chEntries = Object.entries(allCh).sort((a,b) => b[1].amount - a[1].amount);
+                const maxChAmt = chEntries.length > 0 ? chEntries[0][1].amount : 1;
+                const totalChCount = chEntries.reduce((s,e) => s+e[1].count, 0);
+
+                // Occupied rooms
+                const occupiedHotel = hotelData.filter(r => r.name || r.channel || (Number(r.price)||0) > 0);
+                const occupiedDorm = dormData.filter(r => r.name || r.channel || (Number(r.price)||0) > 0);
+
+                // Monthly totals — currentDate 이하 날짜만 합산
+                const curMonth = currentDate.slice(0, 7);
+                let monthH = 0, monthD = 0, monthM = 0;
+                allLogs.forEach(l => {
+                    if (l.id.slice(0, 7) === curMonth && l.id <= currentDate) {
+                        monthH += (l.hotelData||[]).reduce((s,r) => s+(Number(r.price)||0), 0);
+                        monthD += (l.dormData||[]).reduce((s,r) => s+(Number(r.price)||0), 0);
+                        monthM += (l.miscItems||[]).reduce((s,r) => s+(Number(r.price)||0), 0);
+                    }
+                });
+                if (!allLogs.some(l => l.id === currentDate)) {
+                    monthH += tH; monthD += tD; monthM += tM;
+                }
+
+                // Render
+                let html = '';
+
+                // Total Card
+                html += `<div class="total-card">
+                    <div class="total-label">일일 총 매출</div>
+                    <div class="total-amount">${fmt(grand)}</div>
+                    <div class="total-sub">
+                        <div class="total-sub-item"><div class="total-sub-label">호텔</div><div class="total-sub-value">${fmt(tH)}</div></div>
+                        <div class="total-sub-item"><div class="total-sub-label">도미토리</div><div class="total-sub-value">${fmt(tD)}</div></div>
+                        <div class="total-sub-item"><div class="total-sub-label">기타</div><div class="total-sub-value">${fmt(tM)}</div></div>
+                    </div>
+                </div>`;
+
+                // Monthly summary mini
+                html += `<div style="display:flex;gap:8px;">
+                    <div style="flex:1;background:white;border-radius:10px;border:1px solid var(--border);padding:12px;text-align:center;">
+                        <div style="font-size:10px;color:var(--text-sub);margin-bottom:2px;">${curMonth.replace('-','.')} 월 누적</div>
+                        <div style="font-size:18px;font-weight:800;color:var(--primary);">${fmt(monthH+monthD+monthM)}</div>
+                    </div>
+                    <div style="flex:1;background:white;border-radius:10px;border:1px solid var(--border);padding:12px;text-align:center;">
+                        <div style="font-size:10px;color:var(--text-sub);margin-bottom:2px;">객실 판매</div>
+                        <div style="font-size:16px;font-weight:800;white-space:nowrap;">호텔 <span style="color:var(--blue);">${occupiedHotel.length}</span><span style="color:var(--text-sub);font-size:12px;">/${hotelData.length}</span> &nbsp; 도미 <span style="color:var(--red);">${occupiedDorm.length}</span><span style="color:var(--text-sub);font-size:12px;">/${dormData.length}</span></div>
+                    </div>
+                </div>`;
+
+                // Payment Summary
+                const totalAcc = matrix.hotel.계좌+matrix.dorm.계좌+matrix.misc.계좌;
+                const totalCard = matrix.hotel.카드+matrix.dorm.카드+matrix.misc.카드;
+                const totalCash = matrix.hotel.현금+matrix.dorm.현금+matrix.misc.현금;
+                const totalCh = matrix.hotel.채널+matrix.dorm.채널+matrix.misc.채널;
+
+                html += `<div class="card">
+                    <div class="card-header" onclick="toggleCard('pay-body')">
+                        <div class="card-title">결제구분별 현황</div>
+                        <div class="toggle-icon" id="pay-body-icon">&#9660;</div>
+                    </div>
+                    <div class="card-body open" id="pay-body">
+                        <div class="pay-grid">
+                            <div class="pay-card">
+                                <div class="pay-card-header acc">계좌이체</div>
+                                <div class="pay-card-row"><span class="pay-card-label">호텔</span><span class="pay-card-val">${fmt(matrix.hotel.계좌)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">도미</span><span class="pay-card-val">${fmt(matrix.dorm.계좌)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">기타</span><span class="pay-card-val">${fmt(matrix.misc.계좌)}</span></div>
+                                <div class="pay-card-total"><span class="pay-card-total-label">합계</span><span class="pay-card-total-val acc">${fmt(totalAcc)}</span></div>
+                            </div>
+                            <div class="pay-card">
+                                <div class="pay-card-header card">카드</div>
+                                <div class="pay-card-row"><span class="pay-card-label">호텔</span><span class="pay-card-val">${fmt(matrix.hotel.카드)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">도미</span><span class="pay-card-val">${fmt(matrix.dorm.카드)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">기타</span><span class="pay-card-val">${fmt(matrix.misc.카드)}</span></div>
+                                <div class="pay-card-total"><span class="pay-card-total-label">합계</span><span class="pay-card-total-val card">${fmt(totalCard)}</span></div>
+                            </div>
+                            <div class="pay-card">
+                                <div class="pay-card-header cash">현금</div>
+                                <div class="pay-card-row"><span class="pay-card-label">호텔</span><span class="pay-card-val">${fmt(matrix.hotel.현금)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">도미</span><span class="pay-card-val">${fmt(matrix.dorm.현금)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">기타</span><span class="pay-card-val">${fmt(matrix.misc.현금)}</span></div>
+                                <div class="pay-card-total"><span class="pay-card-total-label">합계</span><span class="pay-card-total-val cash">${fmt(totalCash)}</span></div>
+                            </div>
+                            <div class="pay-card">
+                                <div class="pay-card-header ch">채널</div>
+                                <div class="pay-card-row"><span class="pay-card-label">호텔</span><span class="pay-card-val">${fmt(matrix.hotel.채널)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">도미</span><span class="pay-card-val">${fmt(matrix.dorm.채널)}</span></div>
+                                <div class="pay-card-row"><span class="pay-card-label">기타</span><span class="pay-card-val">${fmt(matrix.misc.채널)}</span></div>
+                                <div class="pay-card-total"><span class="pay-card-total-label">합계</span><span class="pay-card-total-val ch">${fmt(totalCh)}</span></div>
+                            </div>
+                        </div>
+                        <div class="pay-grand">
+                            <span class="pay-grand-label">전체 합계</span>
+                            <span class="pay-grand-val">${fmt(grand)}</span>
+                        </div>
+                    </div>
+                </div>`;
+
+                // Channel Stats
+                if (chEntries.length > 0) {
+                    html += `<div class="card">
+                        <div class="card-header" onclick="toggleCard('ch-body')">
+                            <div class="card-title">채널별 현황 <span class="card-badge bg-hotel" style="color:var(--primary);">${totalChCount}건</span></div>
+                            <div class="toggle-icon" id="ch-body-icon">&#9660;</div>
+                        </div>
+                        <div class="card-body open" id="ch-body">
+                            ${chEntries.map(([name, v]) => `
+                                <div class="ch-row">
+                                    <div class="ch-name">${name}</div>
+                                    <div class="ch-count">${v.count}건</div>
+                                    <div class="ch-bar-wrap"><div class="ch-bar" style="width:${Math.round(v.amount/maxChAmt*100)}%"></div></div>
+                                    <div class="ch-amount">${fmt(v.amount)}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>`;
+                }
+
+                // Hotel Room Detail
+                html += `<div class="card">
+                    <div class="card-header" onclick="toggleCard('hotel-body')">
+                        <div class="card-title"><span style="color:var(--blue);">호텔</span> <span class="card-badge bg-hotel" style="color:var(--blue);">${occupiedHotel.length}실</span></div>
+                        <div style="display:flex;align-items:center;gap:8px;"><span class="card-amount color-hotel">${fmt(tH)}</span><div class="toggle-icon" id="hotel-body-icon">&#9660;</div></div>
+                    </div>
+                    <div class="card-body" id="hotel-body">
+                        ${occupiedHotel.length === 0 ? '<div class="no-data" style="padding:20px;">판매 객실 없음</div>' :
+                        occupiedHotel.map(r => `
+                            <div class="room-row">
+                                <div class="room-number">${r.roomNumber}</div>
+                                <div class="room-channel">${r.channel||''}</div>
+                                <div class="room-name">${r.name||''}</div>
+                                <div class="room-nights">${r.nights||''}</div>
+                                <div class="room-payment">${r.payment||''}</div>
+                                <div class="room-price">${fmt(r.price)}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>`;
+
+                // Dorm Room Detail
+                html += `<div class="card">
+                    <div class="card-header" onclick="toggleCard('dorm-body')">
+                        <div class="card-title"><span style="color:var(--red);">도미토리</span> <span class="card-badge bg-dorm" style="color:var(--red);">${occupiedDorm.length}실</span></div>
+                        <div style="display:flex;align-items:center;gap:8px;"><span class="card-amount color-dorm">${fmt(tD)}</span><div class="toggle-icon" id="dorm-body-icon">&#9660;</div></div>
+                    </div>
+                    <div class="card-body" id="dorm-body">
+                        ${occupiedDorm.length === 0 ? '<div class="no-data" style="padding:20px;">판매 객실 없음</div>' :
+                        occupiedDorm.map(r => `
+                            <div class="room-row">
+                                <div class="room-number">${r.roomNumber}</div>
+                                <div class="room-channel">${r.channel||''}</div>
+                                <div class="room-name">${r.name||''}</div>
+                                <div class="room-nights">${r.nights||''}</div>
+                                <div class="room-payment">${r.payment||''}</div>
+                                <div class="room-price">${fmt(r.price)}</div>
+                            </div>
+                        `).join('')}
+                    </div>
+                </div>`;
+
+                // Misc Items
+                const activeMisc = miscItems.filter(m => m.item || (Number(m.price)||0) !== 0);
+                if (activeMisc.length > 0) {
+                    html += `<div class="card">
+                        <div class="card-header" onclick="toggleCard('misc-body')">
+                            <div class="card-title"><span style="color:var(--orange);">기타 매출</span> <span class="card-badge bg-misc" style="color:var(--orange);">${activeMisc.length}건</span></div>
+                            <div style="display:flex;align-items:center;gap:8px;"><span class="card-amount color-misc">${fmt(tM)}</span><div class="toggle-icon" id="misc-body-icon">&#9660;</div></div>
+                        </div>
+                        <div class="card-body" id="misc-body">
+                            ${activeMisc.map(m => `
+                                <div class="room-row">
+                                    <div class="room-name">${m.item||''}</div>
+                                    <div class="room-payment">${m.payment||''}</div>
+                                    <div class="room-price">${fmt(m.price)}</div>
+                                </div>
+                            `).join('')}
+                        </div>
+                    </div>`;
+                }
+
+                content.innerHTML = html;
+
+            } catch(e) {
+                console.error(e);
+                content.innerHTML = '<div class="no-data">데이터를 불러올 수 없습니다.</div>';
+            }
+        }
+
+        onAuthStateChanged(auth, async (user) => {
+            const dot = document.getElementById('status-dot');
+            const text = document.getElementById('status-text');
+            if (user) {
+                dot.className = 'status-dot on';
+                text.textContent = '실시간 연결';
+                await loadAllLogs();
+                updateDateDisplay();
+                loadData(currentDate);
+            } else {
+                dot.className = 'status-dot off';
+                text.textContent = '연결 끊김';
+                signInAnonymously(auth);
+            }
+        });
+    </script>
+</body>
+</html>
